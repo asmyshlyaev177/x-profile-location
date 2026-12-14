@@ -11,6 +11,7 @@ export const SEL_USER_CELL = '[data-testid="UserCell"]'
 
 const RE_SCREEN_NAME_HREF = /^\/([A-Za-z0-9_]{1,50})$/
 const RE_AT_MENTION = /^@[A-Za-z0-9_]{1,50}$/
+const RE_STATUS_ID = /\/status\/(\d+)/
 
 /** A profile link's handle; `null` for every other href X puts in a post. */
 export function screenNameFromHref(
@@ -34,6 +35,22 @@ export function getQuotedTweetEl(article: Element): Element | null {
     if (getNameEl(link)) return link
   }
   return null
+}
+
+/** The post's own id, from the permalink X wraps its timestamp in. The host's
+ *  timestamp comes before a quote's in the document, so it is found first. */
+export function tweetIdOf(article: Element): string | null {
+  for (const time of Array.from(article.querySelectorAll('time'))) {
+    const href = time.closest('a[href]')?.getAttribute('href')
+    const id = href?.match(RE_STATUS_ID)?.[1]
+    if (id) return id
+  }
+  return null
+}
+
+/** The post a status page is about, or null anywhere else. */
+export function statusIdOf(pathname: string): string | null {
+  return pathname.match(RE_STATUS_ID)?.[1] ?? null
 }
 
 // textContent drops emoji: X renders them as <img alt="🏳️‍⚧️">. Walk the node

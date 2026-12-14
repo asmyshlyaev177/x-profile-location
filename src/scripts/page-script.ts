@@ -1,5 +1,7 @@
 import { extractUsers } from './extract-users'
 import type { UserBio } from './extract-users'
+import { extractReplyLinks } from './extract-replies'
+import type { ReplyLink } from './extract-replies'
 import type { PrefetchPriority } from './prefetch/prefetch-queue'
 import { EVENTS, X_GRAPHQL_PATH } from './constants'
 
@@ -44,26 +46,37 @@ import { EVENTS, X_GRAPHQL_PATH } from './constants'
     }
   })
 
-  // Bio extraction from timeline/tweet API responses
-  const BIO_INTERCEPT: Array<[operation: string, priority: PrefetchPriority]> =
-    [
-      ['HomeTimeline', 'high'],
-      ['TweetDetail', 'low'],
-    ]
+  // Which responses are read, and how urgently their accounts are prefetched.
+  // null reads the reply links alone: prefetch has never covered those timelines.
+  const TIMELINE_INTERCEPT: Array<
+    [operation: string, priority: PrefetchPriority | null]
+  > = [
+    ['HomeTimeline', 'high'],
+    ['TweetDetail', 'low'],
+    ['HomeLatestTimeline', null],
+    ['SearchTimeline', null],
+    ['UserTweetsAndReplies', null],
+    ['ListLatestTweetsTimeline', null],
+  ]
 
-  function interceptPriority(url: string): PrefetchPriority | null {
-    for (const [operation, priority] of BIO_INTERCEPT) {
-      if (url.includes(operation)) return priority
+  interface Intercept {
+    priority: PrefetchPriority | null
+  }
+
+  function interceptFor(url: string): Intercept | null {
+    for (const [operation, priority] of TIMELINE_INTERCEPT) {
+      if (url.includes(operation)) return { priority }
     }
     return null
   }
 
   // document_start here, document_idle there: without a replay buffer the first
   // timeline response is dispatched to nobody and the first screen stays blank.
-  const USER_BUFFER_CAP = 500
+  const BUFFER_CAP = 500
   type PrefetchUser = UserBio & { priority: PrefetchPriority }
   const userBuffer = new Map<string, PrefetchUser>()
-  let bufferUsers = true
+  const replyBuffer = new Map<string, ReplyLink>()
+  let isBuffering = true
 
   /** One entry per account, keeping the first sighting's place in the response. */
   function dedupeByUserName(
@@ -81,7 +94,13 @@ import { EVENTS, X_GRAPHQL_PATH } from './constants'
     return unique
   }
 
-  function bufferForReplay(users: PrefetchUser[]) {
+  function capBuffer(buffer: Map<string, unknown>) {
+    if (buffer.size > BUFFER_CAP) {
+      buffer.delete(buffer.keys().next().value as string)
+    }
+  }
+
+  function bufferForReplay(users: PrefetchUser[], replies: ReplyLink[]) {
     for (const u of users) {
       const key = u.userName.toLowerCase()
       // Once 'high', always 'high': a later thread must not bury a feed account
@@ -90,33 +109,39 @@ import { EVENTS, X_GRAPHQL_PATH } from './constants'
       // set() keeps the existing insertion slot, so a repeat sighting doesn't
       // lose where the account first appeared - the replay is page order.
       userBuffer.set(key, wasHigh ? { ...u, priority: 'high' } : u)
-      if (userBuffer.size > USER_BUFFER_CAP) {
-        userBuffer.delete(userBuffer.keys().next().value as string)
-      }
+      capBuffer(userBuffer)
+    }
+    for (const reply of replies) {
+      replyBuffer.set(reply.tweetId, reply)
+      capBuffer(replyBuffer)
     }
   }
 
-  function dispatchUsers(users: UserBio[], priority: PrefetchPriority) {
-    if (users.length === 0) return
-    const unique = dedupeByUserName(users, priority)
-    if (unique.length === 0) return
-    if (bufferUsers) bufferForReplay(unique)
+  function dispatchTimeline(json: unknown, { priority }: Intercept) {
+    const users = priority ? dedupeByUserName(extractUsers(json), priority) : []
+    const replies = extractReplyLinks(json)
+    if (users.length === 0 && replies.length === 0) return
+    if (isBuffering) bufferForReplay(users, replies)
     window.dispatchEvent(
-      new CustomEvent(EVENTS.USERS_DATA, { detail: { users: unique } }),
+      new CustomEvent(EVENTS.TIMELINE_DATA, { detail: { users, replies } }),
     )
   }
 
   // After the first request the listener is attached, so live dispatches suffice
   // and buffering stops to bound memory.
-  window.addEventListener(EVENTS.REQUEST_USERS, () => {
-    bufferUsers = false
-    if (userBuffer.size === 0) return
+  window.addEventListener(EVENTS.REQUEST_TIMELINE, () => {
+    isBuffering = false
+    if (userBuffer.size === 0 && replyBuffer.size === 0) return
     window.dispatchEvent(
-      new CustomEvent(EVENTS.USERS_DATA, {
-        detail: { users: [...userBuffer.values()] },
+      new CustomEvent(EVENTS.TIMELINE_DATA, {
+        detail: {
+          users: [...userBuffer.values()],
+          replies: [...replyBuffer.values()],
+        },
       }),
     )
     userBuffer.clear()
+    replyBuffer.clear()
   })
 
   // Wrap fetch
@@ -160,17 +185,17 @@ import { EVENTS, X_GRAPHQL_PATH } from './constants'
       dispatchHeaders(requestHeaders(input, init))
     }
 
-    const priority = interceptPriority(url)
+    const intercept = interceptFor(url)
     const promise = originalFetch(input, init)
 
-    if (priority) {
+    if (intercept) {
       promise
         .then((response) => {
           const cloned = response.clone()
           cloned
             .json()
             .then((json: unknown) => {
-              dispatchUsers(extractUsers(json), priority)
+              dispatchTimeline(json, intercept)
             })
             .catch(() => {})
         })
@@ -213,12 +238,11 @@ import { EVENTS, X_GRAPHQL_PATH } from './constants'
       if (_url.includes(X_GRAPHQL_PATH) && !headersCaptured) {
         dispatchHeaders(_headers)
       }
-      const priority = interceptPriority(_url)
-      if (priority) {
+      const intercept = interceptFor(_url)
+      if (intercept) {
         xhr.addEventListener('load', () => {
           try {
-            const json = JSON.parse(xhr.responseText)
-            dispatchUsers(extractUsers(json), priority)
+            dispatchTimeline(JSON.parse(xhr.responseText), intercept)
           } catch {}
         })
       }

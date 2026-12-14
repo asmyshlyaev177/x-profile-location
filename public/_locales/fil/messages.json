@@ -311,6 +311,30 @@
   "hideModeHideLong": {
     "message": "Itago nang tuluyan"
   },
+  "linkedPosts": {
+    "message": "Mga quote at reply sa kanila"
+  },
+  "linkedPostsDesc": {
+    "message": "Kapag Wala, nananatiling nababasa ang post na nagku-quote ng na-filter at ang quote lang ang naka-collapse. Piliin ang Mga quote, Mga reply o Pareho para alisin ang buong post gaya ng nasa itaas. Laging nananatili ang reply sa post na tinitingnan ng pahina."
+  },
+  "linkedPostsNone": {
+    "message": "Wala"
+  },
+  "linkedPostsQuotes": {
+    "message": "Mga quote"
+  },
+  "linkedPostsReplies": {
+    "message": "Mga reply"
+  },
+  "linkedPostsBoth": {
+    "message": "Pareho"
+  },
+  "hiddenQuoteLabel": {
+    "message": "🚫 Nakatago · nagku-quote ng post mula sa $1 $2"
+  },
+  "hiddenReplyLabel": {
+    "message": "🚫 Nakatago · sumasagot sa post mula sa $1 $2"
+  },
   "cardAffiliations": {
     "message": "Mga Affiliation"
   },

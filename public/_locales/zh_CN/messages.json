@@ -311,6 +311,30 @@
   "hideModeHideLong": {
     "message": "完全隐藏"
   },
+  "linkedPosts": {
+    "message": "引用和回复"
+  },
+  "linkedPostsDesc": {
+    "message": "选“无”时，引用被过滤帖子的帖子仍可阅读，只折叠其中的引用。选“引用”“回复”或“两者”则按上面的方式移除整条帖子。对页面主帖的回复始终保留。"
+  },
+  "linkedPostsNone": {
+    "message": "无"
+  },
+  "linkedPostsQuotes": {
+    "message": "引用"
+  },
+  "linkedPostsReplies": {
+    "message": "回复"
+  },
+  "linkedPostsBoth": {
+    "message": "两者"
+  },
+  "hiddenQuoteLabel": {
+    "message": "🚫 已隐藏 · 引用了来自 $1 $2 的帖子"
+  },
+  "hiddenReplyLabel": {
+    "message": "🚫 已隐藏 · 回复了来自 $1 $2 的帖子"
+  },
   "cardAffiliations": {
     "message": "隶属关系"
   },

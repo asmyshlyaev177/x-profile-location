@@ -311,6 +311,30 @@
   "hideModeHideLong": {
     "message": "Скрывать полностью"
   },
+  "linkedPosts": {
+    "message": "Цитаты и ответы на них"
+  },
+  "linkedPostsDesc": {
+    "message": "При «Нет» пост с цитатой отфильтрованного остаётся видимым, а сворачивается только сама цитата. Выберите «Цитаты», «Ответы» или «Оба», чтобы убирать весь пост так же, как выше. Ответ на пост, которому посвящена страница, остаётся всегда."
+  },
+  "linkedPostsNone": {
+    "message": "Нет"
+  },
+  "linkedPostsQuotes": {
+    "message": "Цитаты"
+  },
+  "linkedPostsReplies": {
+    "message": "Ответы"
+  },
+  "linkedPostsBoth": {
+    "message": "Оба"
+  },
+  "hiddenQuoteLabel": {
+    "message": "🚫 Скрыто · цитирует пост из $1 $2"
+  },
+  "hiddenReplyLabel": {
+    "message": "🚫 Скрыто · ответ на пост из $1 $2"
+  },
   "cardAffiliations": {
     "message": "Организации"
   },

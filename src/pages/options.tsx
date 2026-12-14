@@ -11,12 +11,14 @@ import {
   type FilterRule,
   formatAgeChoice,
   type HideBlockedMode,
+  type LinkedPostFilter,
   importSettings,
   type LocationMatching,
   MIN_CONFIDENCE_CHOICES,
   normalizeAccountAge,
   normalizeHandle,
   normalizeHideBlockedMode,
+  normalizeLinkedPostFilter,
   normalizeMinConfidence,
   normalizeOptionsTab,
   normalizePrefetchShare,
@@ -46,6 +48,7 @@ import {
   BLOCKED_COUNTRIES_KEY,
   EXTENSION_ENABLED_KEY,
   HIDE_BLOCKED_LOCATIONS_KEY,
+  LINKED_POSTS_KEY,
   HIGHLIGHT_EXCEPTIONS_KEY,
   HIGHLIGHT_FLAGS_KEY,
   HIGHLIGHT_KEYWORDS_KEY,
@@ -367,6 +370,9 @@ export function Options() {
   const [hideMode, setHideMode] = useState<HideBlockedMode>(
     defaultSetting(HIDE_BLOCKED_LOCATIONS_KEY),
   )
+  const [linkedPosts, setLinkedPosts] = useState<LinkedPostFilter>(
+    defaultSetting(LINKED_POSTS_KEY),
+  )
   const [cacheCleared, setCacheCleared] = useState(false)
   const [minConfidence, setMinConfidence] = useState(
     defaultSetting(MIN_CONFIDENCE_KEY),
@@ -428,6 +434,7 @@ export function Options() {
         setPrefetchShare(readSetting(PREFETCH_SHARE_KEY, result))
         setPacing(readSetting(PREFETCH_PACING_KEY, result))
         setHideMode(readSetting(HIDE_BLOCKED_LOCATIONS_KEY, result))
+        setLinkedPosts(readSetting(LINKED_POSTS_KEY, result))
         setTab(normalizeOptionsTab(result[OPTIONS_TAB_KEY]))
         setMinConfidence(readSetting(MIN_CONFIDENCE_KEY, result))
         // Only the select's value: painting the page is startThemeSync's job,
@@ -574,6 +581,11 @@ export function Options() {
   function updateHideMode(mode: HideBlockedMode) {
     setHideMode(mode)
     chrome.storage.local.set({ [HIDE_BLOCKED_LOCATIONS_KEY]: mode })
+  }
+
+  function updateLinkedPosts(filter: LinkedPostFilter) {
+    setLinkedPosts(filter)
+    chrome.storage.local.set({ [LINKED_POSTS_KEY]: filter })
   }
 
   function updateFlags(
@@ -971,6 +983,31 @@ export function Options() {
                   <option value="off">{t('hideModeOff')}</option>
                   <option value="collapse">{t('hideModeCollapseLong')}</option>
                   <option value="hide">{t('hideModeHideLong')}</option>
+                </select>
+              }
+            />
+            <Setting
+              label={t('linkedPosts')}
+              description={t('linkedPostsDesc')}
+              clickable={false}
+              disabled={hideMode === 'off'}
+              control={
+                <select
+                  class={css.modeSelect}
+                  value={linkedPosts}
+                  disabled={hideMode === 'off'}
+                  onChange={(e) =>
+                    updateLinkedPosts(
+                      normalizeLinkedPostFilter(
+                        (e.target as HTMLSelectElement).value,
+                      ),
+                    )
+                  }
+                >
+                  <option value="none">{t('linkedPostsNone')}</option>
+                  <option value="quotes">{t('linkedPostsQuotes')}</option>
+                  <option value="replies">{t('linkedPostsReplies')}</option>
+                  <option value="both">{t('linkedPostsBoth')}</option>
                 </select>
               }
             />

@@ -311,6 +311,30 @@
   "hideModeHideLong": {
     "message": "Komplett ausblenden"
   },
+  "linkedPosts": {
+    "message": "Zitate und Antworten darauf"
+  },
+  "linkedPostsDesc": {
+    "message": "Bei „Keine“ bleibt ein Post, der einen gefilterten zitiert, lesbar, und nur das Zitat darin wird eingeklappt. Wähle Zitate, Antworten oder Beide, um stattdessen den ganzen Post wie oben zu entfernen. Eine Antwort auf den Post, um den es auf der Seite geht, bleibt immer."
+  },
+  "linkedPostsNone": {
+    "message": "Keine"
+  },
+  "linkedPostsQuotes": {
+    "message": "Zitate"
+  },
+  "linkedPostsReplies": {
+    "message": "Antworten"
+  },
+  "linkedPostsBoth": {
+    "message": "Beide"
+  },
+  "hiddenQuoteLabel": {
+    "message": "🚫 Ausgeblendet · zitiert einen Post aus $1 $2"
+  },
+  "hiddenReplyLabel": {
+    "message": "🚫 Ausgeblendet · antwortet auf einen Post aus $1 $2"
+  },
   "cardAffiliations": {
     "message": "Zugehörigkeiten"
   },

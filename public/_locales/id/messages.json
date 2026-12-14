@@ -311,6 +311,30 @@
   "hideModeHideLong": {
     "message": "Sembunyikan sepenuhnya"
   },
+  "linkedPosts": {
+    "message": "Kutipan & balasannya"
+  },
+  "linkedPostsDesc": {
+    "message": "Dengan Tidak ada, postingan yang mengutip postingan terfilter tetap terbaca dan hanya kutipannya yang diciutkan. Pilih Kutipan, Balasan, atau Keduanya untuk menghapus seluruh postingan seperti di atas. Balasan untuk postingan utama halaman selalu tetap ada."
+  },
+  "linkedPostsNone": {
+    "message": "Tidak ada"
+  },
+  "linkedPostsQuotes": {
+    "message": "Kutipan"
+  },
+  "linkedPostsReplies": {
+    "message": "Balasan"
+  },
+  "linkedPostsBoth": {
+    "message": "Keduanya"
+  },
+  "hiddenQuoteLabel": {
+    "message": "🚫 Disembunyikan · mengutip postingan dari $1 $2"
+  },
+  "hiddenReplyLabel": {
+    "message": "🚫 Disembunyikan · membalas postingan dari $1 $2"
+  },
   "cardAffiliations": {
     "message": "Afiliasi"
   },

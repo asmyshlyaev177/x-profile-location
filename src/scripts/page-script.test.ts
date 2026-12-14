@@ -44,9 +44,9 @@ class FakeXHR {
 // ---------------------------------------------------------------------------
 
 // Every test re-imports page-script after vi.resetModules(), so each one runs a
-// fresh IIFE that registers its own REQUEST_HEADERS / REQUEST_USERS listeners on
-// the one shared `window` - closing over its own userBuffer. Nothing removes
-// them, so by the tenth test a single `x-loc-request-users` dispatch is answered
+// fresh IIFE that registers its own REQUEST_HEADERS / REQUEST_TIMELINE listeners on
+// the one shared `window` - closing over its own buffers. Nothing removes
+// them, so by the tenth test a single `x-loc-request-timeline` dispatch is answered
 // by ten module instances and the replay assertions see every earlier test's
 // users. In declaration order the leftovers happened to be harmless; under
 // --sequence.shuffle they are not. Record what each test registers and unhook it
@@ -340,7 +340,7 @@ function tweetDetailResponse(userName: string, bio: string) {
 }
 
 describe('fetch - bio extraction', () => {
-  it('dispatches x-loc-users-data for HomeTimeline response', async () => {
+  it('dispatches x-loc-timeline-data for HomeTimeline response', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
@@ -354,7 +354,7 @@ describe('fetch - bio extraction', () => {
     )
 
     await import('./page-script')
-    const eventP = nextWindowEvent<CustomEvent>('x-loc-users-data')
+    const eventP = nextWindowEvent<CustomEvent>('x-loc-timeline-data')
 
     window.fetch('https://x.com/i/api/graphql/HomeTimeline', {})
 
@@ -366,7 +366,7 @@ describe('fetch - bio extraction', () => {
     expect(ev.detail.users[0].priority).toBe('high')
   })
 
-  it('dispatches x-loc-users-data for TweetDetail response', async () => {
+  it('dispatches x-loc-timeline-data for TweetDetail response', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
@@ -380,7 +380,7 @@ describe('fetch - bio extraction', () => {
     )
 
     await import('./page-script')
-    const eventP = nextWindowEvent<CustomEvent>('x-loc-users-data')
+    const eventP = nextWindowEvent<CustomEvent>('x-loc-timeline-data')
 
     window.fetch('https://x.com/i/api/graphql/TweetDetail', {})
 
@@ -412,7 +412,7 @@ describe('fetch - bio extraction', () => {
     )
 
     await import('./page-script')
-    const eventP = nextWindowEvent<CustomEvent>('x-loc-users-data')
+    const eventP = nextWindowEvent<CustomEvent>('x-loc-timeline-data')
 
     window.fetch('https://x.com/i/api/graphql/HomeTimeline', {})
 
@@ -420,7 +420,7 @@ describe('fetch - bio extraction', () => {
     expect(ev.detail.users[0].bio).toBe('profile bio')
   })
 
-  it('does NOT dispatch x-loc-users-data for non-intercepted query names', async () => {
+  it('does NOT dispatch x-loc-timeline-data for non-intercepted query names', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
@@ -433,7 +433,7 @@ describe('fetch - bio extraction', () => {
     await import('./page-script')
     let fired = false
     window.addEventListener(
-      'x-loc-users-data',
+      'x-loc-timeline-data',
       () => {
         fired = true
       },
@@ -446,7 +446,7 @@ describe('fetch - bio extraction', () => {
     expect(fired).toBe(false)
   })
 
-  it('does NOT dispatch x-loc-users-data when response contains no User nodes', async () => {
+  it('does NOT dispatch x-loc-timeline-data when the response holds no User nodes and no replies', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
@@ -459,7 +459,7 @@ describe('fetch - bio extraction', () => {
     await import('./page-script')
     let fired = false
     window.addEventListener(
-      'x-loc-users-data',
+      'x-loc-timeline-data',
       () => {
         fired = true
       },
@@ -470,6 +470,106 @@ describe('fetch - bio extraction', () => {
     await flushPromises()
 
     expect(fired).toBe(false)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Reply links - what a reply answers, for the "replies" linked-post filter
+// ---------------------------------------------------------------------------
+
+/** A timeline holding one reply, whose author's User node X did not send. */
+function replyResponse(
+  tweetId: string,
+  parentId: string,
+  parentAuthor: string,
+) {
+  return {
+    data: {
+      entries: [
+        {
+          content: {
+            itemContent: {
+              tweet_results: {
+                result: {
+                  __typename: 'Tweet',
+                  rest_id: tweetId,
+                  legacy: {
+                    in_reply_to_status_id_str: parentId,
+                    in_reply_to_screen_name: parentAuthor,
+                  },
+                },
+              },
+            },
+          },
+        },
+      ],
+    },
+  }
+}
+
+describe('fetch - reply links', () => {
+  it('sends the replies of a timeline along with its users', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify(replyResponse('22', '11', 'parent')), {
+          status: 200,
+        }),
+      ),
+    )
+    await import('./page-script')
+    const eventP = nextWindowEvent<CustomEvent>('x-loc-timeline-data')
+    await window.fetch('https://x.com/i/api/graphql/TweetDetail', {})
+    const ev = await eventP
+    expect(ev.detail.replies).toEqual([
+      { tweetId: '22', parentId: '11', parentAuthor: 'parent' },
+    ])
+    expect(ev.detail.users).toEqual([])
+  })
+
+  // The Following tab and search were never read for prefetch, and reading
+  // them for replies must not start spending the lookup budget on them.
+  it('reads the Following timeline for replies alone, prefetching none of its accounts', async () => {
+    const json = {
+      ...replyResponse('22', '11', 'parent'),
+      more: homeTimelineResponse('following_author', 'bio'),
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(new Response(JSON.stringify(json), { status: 200 })),
+    )
+    await import('./page-script')
+    const eventP = nextWindowEvent<CustomEvent>('x-loc-timeline-data')
+    await window.fetch('https://x.com/i/api/graphql/HomeLatestTimeline', {})
+    const ev = await eventP
+    expect(ev.detail.replies).toHaveLength(1)
+    expect(ev.detail.users).toEqual([])
+  })
+
+  it('replays replies captured before the content script was listening', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify(replyResponse('22', '11', 'parent')), {
+          status: 200,
+        }),
+      ),
+    )
+    await import('./page-script')
+    const first = nextWindowEvent<CustomEvent>('x-loc-timeline-data')
+    window.fetch('https://x.com/i/api/graphql/TweetDetail', {})
+    await first
+
+    const spy = vi.spyOn(window, 'dispatchEvent')
+    window.dispatchEvent(new CustomEvent('x-loc-request-timeline'))
+    const replayed = spy.mock.calls
+      .map(([e]) => e as CustomEvent)
+      .filter((e) => e.type === 'x-loc-timeline-data')
+      .flatMap((e) => e.detail.replies as Array<{ tweetId: string }>)
+    expect(replayed.map((r) => r.tweetId)).toEqual(['22'])
+    spy.mockRestore()
   })
 })
 
@@ -508,7 +608,7 @@ describe('fetch - user deduplication', () => {
     )
 
     await import('./page-script')
-    const eventP = nextWindowEvent<CustomEvent>('x-loc-users-data')
+    const eventP = nextWindowEvent<CustomEvent>('x-loc-timeline-data')
 
     window.fetch('https://x.com/i/api/graphql/HomeTimeline', {})
 
@@ -589,9 +689,9 @@ describe('x-loc-request-headers event', () => {
 })
 
 // ---------------------------------------------------------------------------
-// x-loc-request-users re-dispatch (replay buffered bios on load)
+// x-loc-request-timeline re-dispatch (replay buffered bios on load)
 // ---------------------------------------------------------------------------
-describe('x-loc-request-users event', () => {
+describe('x-loc-request-timeline event', () => {
   it('replays users captured before the content script was listening', async () => {
     vi.stubGlobal(
       'fetch',
@@ -608,16 +708,16 @@ describe('x-loc-request-users event', () => {
 
     // Capture a user into the buffer (live dispatch has no listener yet in the
     // real world - here we await it just to know buffering has happened).
-    const firstDispatch = nextWindowEvent<CustomEvent>('x-loc-users-data')
+    const firstDispatch = nextWindowEvent<CustomEvent>('x-loc-timeline-data')
     window.fetch('https://x.com/i/api/graphql/HomeTimeline', {})
     await firstDispatch
 
     const spy = vi.spyOn(window, 'dispatchEvent')
-    window.dispatchEvent(new CustomEvent('x-loc-request-users'))
+    window.dispatchEvent(new CustomEvent('x-loc-request-timeline'))
 
     const replayed = spy.mock.calls
       .map(([e]) => e as CustomEvent)
-      .filter((e) => e.type === 'x-loc-users-data')
+      .filter((e) => e.type === 'x-loc-timeline-data')
       .flatMap(
         (e) => e.detail.users as Array<{ userName: string; bio: string }>,
       )
@@ -639,18 +739,18 @@ describe('x-loc-request-users event', () => {
     )
     await import('./page-script')
 
-    const firstDispatch = nextWindowEvent<CustomEvent>('x-loc-users-data')
+    const firstDispatch = nextWindowEvent<CustomEvent>('x-loc-timeline-data')
     window.fetch('https://x.com/i/api/graphql/HomeTimeline', {})
     await firstDispatch
 
-    window.dispatchEvent(new CustomEvent('x-loc-request-users')) // drains buffer
+    window.dispatchEvent(new CustomEvent('x-loc-request-timeline')) // drains buffer
 
     const spy = vi.spyOn(window, 'dispatchEvent')
-    window.dispatchEvent(new CustomEvent('x-loc-request-users'))
+    window.dispatchEvent(new CustomEvent('x-loc-request-timeline'))
 
     const replayedNames = spy.mock.calls
       .map(([e]) => e as CustomEvent)
-      .filter((e) => e.type === 'x-loc-users-data')
+      .filter((e) => e.type === 'x-loc-timeline-data')
       .flatMap((e) =>
         (e.detail.users as Array<{ userName: string }>).map((u) => u.userName),
       )
@@ -686,17 +786,17 @@ describe('x-loc-request-users event', () => {
     await import('./page-script')
 
     for (const _ of [0, 1, 2]) {
-      const dispatched = nextWindowEvent<CustomEvent>('x-loc-users-data')
+      const dispatched = nextWindowEvent<CustomEvent>('x-loc-timeline-data')
       window.fetch('https://x.com/i/api/graphql/HomeTimeline', {})
       await dispatched
     }
 
     const spy = vi.spyOn(window, 'dispatchEvent')
-    window.dispatchEvent(new CustomEvent('x-loc-request-users'))
+    window.dispatchEvent(new CustomEvent('x-loc-request-timeline'))
 
     const replayed = spy.mock.calls
       .map(([e]) => e as CustomEvent)
-      .filter((e) => e.type === 'x-loc-users-data')
+      .filter((e) => e.type === 'x-loc-timeline-data')
       .flatMap(
         (e) => e.detail.users as Array<{ userName: string; bio: string }>,
       )
@@ -728,19 +828,19 @@ describe('x-loc-request-users event', () => {
     // Seen in the feed first, then again as a reply in a thread. The buffer
     // keeps the most recent record - but must not let 'low' overwrite 'high',
     // or replaying it would bury a feed account behind the reply queue.
-    const first = nextWindowEvent<CustomEvent>('x-loc-users-data')
+    const first = nextWindowEvent<CustomEvent>('x-loc-timeline-data')
     window.fetch('https://x.com/i/api/graphql/HomeTimeline', {})
     await first
-    const second = nextWindowEvent<CustomEvent>('x-loc-users-data')
+    const second = nextWindowEvent<CustomEvent>('x-loc-timeline-data')
     window.fetch('https://x.com/i/api/graphql/TweetDetail', {})
     await second
 
     const spy = vi.spyOn(window, 'dispatchEvent')
-    window.dispatchEvent(new CustomEvent('x-loc-request-users'))
+    window.dispatchEvent(new CustomEvent('x-loc-request-timeline'))
 
     const replayed = spy.mock.calls
       .map(([e]) => e as CustomEvent)
-      .filter((e) => e.type === 'x-loc-users-data')
+      .filter((e) => e.type === 'x-loc-timeline-data')
       .flatMap(
         (e) => e.detail.users as Array<{ userName: string; priority: string }>,
       )
@@ -798,9 +898,9 @@ describe('XHR - header capture', () => {
 // XHR - bio extraction
 // ---------------------------------------------------------------------------
 describe('XHR - bio extraction', () => {
-  it('dispatches x-loc-users-data from HomeTimeline XHR load event', async () => {
+  it('dispatches x-loc-timeline-data from HomeTimeline XHR load event', async () => {
     await import('./page-script')
-    const eventP = nextWindowEvent<CustomEvent>('x-loc-users-data')
+    const eventP = nextWindowEvent<CustomEvent>('x-loc-timeline-data')
 
     const xhr =
       new (window.XMLHttpRequest as unknown as new () => XMLHttpRequest)()
@@ -817,9 +917,9 @@ describe('XHR - bio extraction', () => {
     expect(ev.detail.users[0].priority).toBe('high')
   })
 
-  it('dispatches x-loc-users-data from TweetDetail XHR load event', async () => {
+  it('dispatches x-loc-timeline-data from TweetDetail XHR load event', async () => {
     await import('./page-script')
-    const eventP = nextWindowEvent<CustomEvent>('x-loc-users-data')
+    const eventP = nextWindowEvent<CustomEvent>('x-loc-timeline-data')
 
     const xhr =
       new (window.XMLHttpRequest as unknown as new () => XMLHttpRequest)()
@@ -833,11 +933,11 @@ describe('XHR - bio extraction', () => {
     expect(ev.detail.users[0].priority).toBe('low')
   })
 
-  it('does NOT dispatch x-loc-users-data for non-intercepted XHR URLs', async () => {
+  it('does NOT dispatch x-loc-timeline-data for non-intercepted XHR URLs', async () => {
     await import('./page-script')
     let fired = false
     window.addEventListener(
-      'x-loc-users-data',
+      'x-loc-timeline-data',
       () => {
         fired = true
       },

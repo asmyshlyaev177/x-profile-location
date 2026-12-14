@@ -311,6 +311,30 @@
   "hideModeHideLong": {
     "message": "إخفاء كامل"
   },
+  "linkedPosts": {
+    "message": "الاقتباسات والردود عليها"
+  },
+  "linkedPostsDesc": {
+    "message": "مع «لا شيء» يبقى المنشور الذي يقتبس منشورًا مُصفّى مقروءًا ويُطوى الاقتباس وحده. اختر الاقتباسات أو الردود أو كليهما لإزالة المنشور كله كما في الأعلى. يبقى الرد على المنشور الذي تعرضه الصفحة دائمًا."
+  },
+  "linkedPostsNone": {
+    "message": "لا شيء"
+  },
+  "linkedPostsQuotes": {
+    "message": "الاقتباسات"
+  },
+  "linkedPostsReplies": {
+    "message": "الردود"
+  },
+  "linkedPostsBoth": {
+    "message": "كلاهما"
+  },
+  "hiddenQuoteLabel": {
+    "message": "🚫 مخفي · يقتبس منشورًا من $1 $2"
+  },
+  "hiddenReplyLabel": {
+    "message": "🚫 مخفي · يرد على منشور من $1 $2"
+  },
   "cardAffiliations": {
     "message": "الجهات"
   },

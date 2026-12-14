@@ -311,6 +311,30 @@
   "hideModeHideLong": {
     "message": "Ocultar completamente"
   },
+  "linkedPosts": {
+    "message": "Citações e respostas a eles"
+  },
+  "linkedPostsDesc": {
+    "message": "Com “Nenhum”, um post que cita um filtrado continua legível e só a citação é recolhida. Escolha Citações, Respostas ou Ambos para remover o post inteiro, como acima. Uma resposta ao post principal da página sempre fica."
+  },
+  "linkedPostsNone": {
+    "message": "Nenhum"
+  },
+  "linkedPostsQuotes": {
+    "message": "Citações"
+  },
+  "linkedPostsReplies": {
+    "message": "Respostas"
+  },
+  "linkedPostsBoth": {
+    "message": "Ambos"
+  },
+  "hiddenQuoteLabel": {
+    "message": "🚫 Oculto · cita um post de $1 $2"
+  },
+  "hiddenReplyLabel": {
+    "message": "🚫 Oculto · responde a um post de $1 $2"
+  },
   "cardAffiliations": {
     "message": "Afiliações"
   },

@@ -7,6 +7,7 @@ import {
   DEFAULT_PREFETCH_SHARE,
   EXTENSION_ENABLED_KEY,
   HIDE_BLOCKED_LOCATIONS_KEY,
+  LINKED_POSTS_KEY,
   HIGHLIGHT_EXCEPTIONS_KEY,
   HIGHLIGHT_FLAGS_KEY,
   HIGHLIGHT_KEYWORDS_KEY,
@@ -68,6 +69,17 @@ export function normalizeHideBlockedMode(value: unknown): HideBlockedMode {
   return value === 'off' || value === 'collapse' || value === 'hide'
     ? value
     : 'collapse'
+}
+
+const LINKED_POST_FILTERS = ['none', 'quotes', 'replies', 'both'] as const
+
+/** Which posts go with a filtered one: those quoting it, replying to it, both. */
+export type LinkedPostFilter = (typeof LINKED_POST_FILTERS)[number]
+
+export function normalizeLinkedPostFilter(value: unknown): LinkedPostFilter {
+  return LINKED_POST_FILTERS.includes(value as LinkedPostFilter)
+    ? (value as LinkedPostFilter)
+    : 'none'
 }
 
 const PREFERRED_PLACES = ['store', 'location', 'either'] as const
@@ -480,6 +492,7 @@ export const SETTINGS_REGISTRY = {
   [BLOCKED_AFFILIATIONS_KEY]: normalizeHandleList,
   [ACCOUNT_AGE_KEY]: normalizeAccountAge,
   [HIDE_BLOCKED_LOCATIONS_KEY]: normalizeHideBlockedMode,
+  [LINKED_POSTS_KEY]: normalizeLinkedPostFilter,
   [LOCATION_MATCHING_KEY]: normalizeLocationMatching,
   [HIGHLIGHT_KEYWORDS_KEY]: asKeywordList,
   [HIGHLIGHT_FLAGS_KEY]: normalizeHighlightFlags,

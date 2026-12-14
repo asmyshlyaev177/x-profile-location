@@ -7,8 +7,8 @@ import {
 export const EVENTS = {
   HEADERS_CAPTURED: 'x-loc-headers-captured',
   REQUEST_HEADERS: 'x-loc-request-headers',
-  USERS_DATA: 'x-loc-users-data',
-  REQUEST_USERS: 'x-loc-request-users',
+  TIMELINE_DATA: 'x-loc-timeline-data',
+  REQUEST_TIMELINE: 'x-loc-request-timeline',
 } as const
 
 export const X_GRAPHQL_PATH = 'x.com/i/api/graphql'
@@ -70,6 +70,8 @@ export const SHOW_LOCATION_IN_FEED_KEY = 'showLocationInFeed'
 export const HIGHLIGHT_EXCEPTIONS_KEY = 'highlightExceptions'
 export const SHOW_EXCEPTION_BUTTON_KEY = 'showExceptionButton'
 export const HIDE_BLOCKED_LOCATIONS_KEY = 'hideBlockedLocations'
+// Whether a post quoting or replying to a filtered one goes with it.
+export const LINKED_POSTS_KEY = 'filterLinkedPosts'
 export const SHARED_CACHE_KEY = 'sharedCacheEnabled'
 export const SHARED_CACHE_COUNT_KEY = 'sharedCacheCount'
 export const BACKGROUND_PREFETCH_KEY = 'backgroundPrefetch'

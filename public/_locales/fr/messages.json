@@ -311,6 +311,30 @@
   "hideModeHideLong": {
     "message": "Masquer complètement"
   },
+  "linkedPosts": {
+    "message": "Citations et réponses"
+  },
+  "linkedPostsDesc": {
+    "message": "Avec « Aucun », un post qui en cite un filtré reste lisible et seule la citation est repliée. Choisissez Citations, Réponses ou Les deux pour retirer le post entier, comme ci-dessus. Une réponse au post principal de la page reste toujours."
+  },
+  "linkedPostsNone": {
+    "message": "Aucun"
+  },
+  "linkedPostsQuotes": {
+    "message": "Citations"
+  },
+  "linkedPostsReplies": {
+    "message": "Réponses"
+  },
+  "linkedPostsBoth": {
+    "message": "Les deux"
+  },
+  "hiddenQuoteLabel": {
+    "message": "🚫 Masqué · cite un post de $1 $2"
+  },
+  "hiddenReplyLabel": {
+    "message": "🚫 Masqué · répond à un post de $1 $2"
+  },
   "cardAffiliations": {
     "message": "Affiliations"
   },

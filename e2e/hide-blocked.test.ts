@@ -490,9 +490,9 @@ async function setHideMode(
   // the suite is run, which is exactly how it sat broken.
   const section = await optionsSection(optPage, 'mode')
 
-  // Scoped to the section: the Filters tab has more than one <select>, so a
-  // bare locator('select') would be ambiguous.
-  const select = section.locator('select')
+  // Scoped to the section, and to the select offering these modes: the card
+  // also holds the quotes-and-replies select, so a bare one is ambiguous.
+  const select = section.locator('select:has(option[value="collapse"])')
   await select.selectOption(mode)
   // The value is bound to the state the onChange writes to storage, so it only
   // reads back as `mode` once chrome.storage.local.set has been called.

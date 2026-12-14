@@ -311,6 +311,30 @@
   "hideModeHideLong": {
     "message": "完全に非表示"
   },
+  "linkedPosts": {
+    "message": "それへの引用と返信"
+  },
+  "linkedPostsDesc": {
+    "message": "「なし」では、フィルター対象を引用した投稿はそのまま読め、中の引用だけが折りたたまれます。「引用」「返信」「両方」を選ぶと、上と同じ方法で投稿全体を取り除きます。ページの主投稿への返信は常に残ります。"
+  },
+  "linkedPostsNone": {
+    "message": "なし"
+  },
+  "linkedPostsQuotes": {
+    "message": "引用"
+  },
+  "linkedPostsReplies": {
+    "message": "返信"
+  },
+  "linkedPostsBoth": {
+    "message": "両方"
+  },
+  "hiddenQuoteLabel": {
+    "message": "🚫 非表示 · $1 $2 の投稿を引用"
+  },
+  "hiddenReplyLabel": {
+    "message": "🚫 非表示 · $1 $2 の投稿への返信"
+  },
   "cardAffiliations": {
     "message": "所属"
   },

@@ -1530,9 +1530,9 @@ describe('x-loc-headers-captured event', () => {
 })
 
 // ---------------------------------------------------------------------------
-// x-loc-users-data window event
+// x-loc-timeline-data window event
 // ---------------------------------------------------------------------------
-describe('x-loc-users-data event', () => {
+describe('x-loc-timeline-data event', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     document.body.innerHTML = ''
@@ -1540,7 +1540,7 @@ describe('x-loc-users-data event', () => {
 
   it('calls mergeCached with bio and displayName for each user', () => {
     window.dispatchEvent(
-      new CustomEvent('x-loc-users-data', {
+      new CustomEvent('x-loc-timeline-data', {
         detail: {
           users: [
             { userName: 'biouser', displayName: 'Bio User', bio: 'some bio' },
@@ -1557,7 +1557,7 @@ describe('x-loc-users-data event', () => {
 
   it('omits displayName from patch when null', () => {
     window.dispatchEvent(
-      new CustomEvent('x-loc-users-data', {
+      new CustomEvent('x-loc-timeline-data', {
         detail: {
           users: [{ userName: 'nobiouser', displayName: null, bio: null }],
         },
@@ -1571,7 +1571,7 @@ describe('x-loc-users-data event', () => {
 
   it('handles multiple users in one event', () => {
     window.dispatchEvent(
-      new CustomEvent('x-loc-users-data', {
+      new CustomEvent('x-loc-timeline-data', {
         detail: {
           users: [
             { userName: 'usera', displayName: 'A', bio: 'bio a' },
@@ -1591,7 +1591,7 @@ describe('x-loc-users-data event', () => {
     document.body.appendChild(article)
 
     window.dispatchEvent(
-      new CustomEvent('x-loc-users-data', {
+      new CustomEvent('x-loc-timeline-data', {
         detail: {
           users: [
             {
@@ -1620,7 +1620,7 @@ describe('x-loc-users-data event', () => {
 
     // Bio arrives first (keyword is only in the bio, not the handle/name).
     window.dispatchEvent(
-      new CustomEvent('x-loc-users-data', {
+      new CustomEvent('x-loc-timeline-data', {
         detail: {
           users: [
             {
@@ -1666,7 +1666,7 @@ describe('x-loc-users-data event', () => {
     })
 
     window.dispatchEvent(
-      new CustomEvent('x-loc-users-data', { detail: { users } }),
+      new CustomEvent('x-loc-timeline-data', { detail: { users } }),
     )
 
     const evictArticle = makeTweetArticle('evictme', 'AA')
@@ -1692,7 +1692,7 @@ describe('x-loc-users-data event', () => {
     document.body.appendChild(article)
 
     window.dispatchEvent(
-      new CustomEvent('x-loc-users-data', {
+      new CustomEvent('x-loc-timeline-data', {
         detail: {
           users: [
             {
@@ -1721,7 +1721,7 @@ describe('x-loc-users-data event', () => {
     document.body.appendChild(article)
 
     window.dispatchEvent(
-      new CustomEvent('x-loc-users-data', {
+      new CustomEvent('x-loc-timeline-data', {
         detail: {
           users: [
             {
@@ -1747,7 +1747,7 @@ describe('x-loc-users-data event', () => {
     document.body.appendChild(article)
 
     window.dispatchEvent(
-      new CustomEvent('x-loc-users-data', {
+      new CustomEvent('x-loc-timeline-data', {
         detail: {
           users: [
             {
@@ -1779,7 +1779,7 @@ describe('x-loc-users-data event', () => {
     document.body.appendChild(article)
 
     window.dispatchEvent(
-      new CustomEvent('x-loc-users-data', {
+      new CustomEvent('x-loc-timeline-data', {
         detail: {
           users: [
             { userName: 'cryptoguy', displayName: null, bio: 'crypto trader' },
@@ -1827,7 +1827,7 @@ describe('x-loc-users-data event', () => {
     document.body.appendChild(article)
 
     window.dispatchEvent(
-      new CustomEvent('x-loc-users-data', {
+      new CustomEvent('x-loc-timeline-data', {
         detail: {
           users: [
             { userName: 'anotheruser', displayName: null, bio: 'gardening' },
@@ -1846,11 +1846,13 @@ describe('x-loc-users-data event', () => {
   it('handles missing or empty users gracefully', () => {
     expect(() => {
       window.dispatchEvent(
-        new CustomEvent('x-loc-users-data', { detail: { users: [] } }),
+        new CustomEvent('x-loc-timeline-data', { detail: { users: [] } }),
       )
-      window.dispatchEvent(new CustomEvent('x-loc-users-data', { detail: {} }))
       window.dispatchEvent(
-        new CustomEvent('x-loc-users-data', { detail: null }),
+        new CustomEvent('x-loc-timeline-data', { detail: {} }),
+      )
+      window.dispatchEvent(
+        new CustomEvent('x-loc-timeline-data', { detail: null }),
       )
     }).not.toThrow()
     expect(vi.mocked(mergeCached)).not.toHaveBeenCalled()
@@ -1880,7 +1882,7 @@ describe('per-keyword match modes', () => {
     const article = makeTweetArticle(userName, displayName)
     document.body.appendChild(article)
     window.dispatchEvent(
-      new CustomEvent('x-loc-users-data', {
+      new CustomEvent('x-loc-timeline-data', {
         detail: { users: [{ userName, displayName, bio }] },
       }),
     )
@@ -3532,7 +3534,7 @@ describe('hide tweets by blocked location', () => {
       vi.mocked(getCached).mockResolvedValue(data)
     })
     window.dispatchEvent(
-      new CustomEvent('x-loc-users-data', {
+      new CustomEvent('x-loc-timeline-data', {
         detail: {
           users: [
             { userName: 'fromcache', displayName: 'From Cache', bio: null },
@@ -3561,7 +3563,7 @@ describe('hide tweets by blocked location', () => {
     ])
 
     window.dispatchEvent(
-      new CustomEvent('x-loc-users-data', {
+      new CustomEvent('x-loc-timeline-data', {
         detail: {
           users: [{ userName: 'fromcache', displayName: null, bio: null }],
         },
@@ -3591,7 +3593,7 @@ describe('hide tweets by blocked location', () => {
     )
 
     window.dispatchEvent(
-      new CustomEvent('x-loc-users-data', {
+      new CustomEvent('x-loc-timeline-data', {
         detail: {
           users: [
             { userName: 'known', displayName: 'Known', bio: null },
@@ -3964,7 +3966,7 @@ describe('broker wiring', () => {
 
   function usersData(users: unknown[]) {
     window.dispatchEvent(
-      new CustomEvent('x-loc-users-data', { detail: { users } }),
+      new CustomEvent('x-loc-timeline-data', { detail: { users } }),
     )
   }
 
@@ -4669,7 +4671,7 @@ describe('community cache gating', () => {
 
   function usersEvent() {
     window.dispatchEvent(
-      new CustomEvent('x-loc-users-data', {
+      new CustomEvent('x-loc-timeline-data', {
         detail: {
           users: [{ userName: 'someone', displayName: null, bio: null }],
         },
@@ -4740,6 +4742,222 @@ function makeUserCell(userName: string, displayName = 'Cell User') {
 }
 
 /** Push settings in the way the options page would. */
+// ---------------------------------------------------------------------------
+// Posts quoting or replying to a filtered one
+// ---------------------------------------------------------------------------
+
+/** A post with the permalink X wraps its timestamp in - the only place its id is. */
+function makePermalinkedArticle(
+  article: HTMLElement,
+  userName: string,
+  tweetId: string,
+): HTMLElement {
+  const link = document.createElement('a')
+  link.href = `/${userName}/status/${tweetId}`
+  link.innerHTML = '<time datetime="2026-12-14T10:00:00.000Z">2h</time>'
+  article.querySelector('[data-testid="User-Name"]')!.appendChild(link)
+  return article
+}
+
+function makeReplyArticle(userName: string, tweetId: string): HTMLElement {
+  return makePermalinkedArticle(makeTweetArticle(userName), userName, tweetId)
+}
+
+/** What page-script sends once X's response for the timeline has arrived. */
+function sendReplyLinks(
+  replies: Array<{ tweetId: string; parentId: string; parentAuthor: string }>,
+) {
+  window.dispatchEvent(
+    new CustomEvent('x-loc-timeline-data', { detail: { users: [], replies } }),
+  )
+}
+
+describe('posts quoting or replying to a filtered one', () => {
+  beforeEach(() => {
+    // Only `blocked` is filtered; every other account is known and clean, so a
+    // post caught here can only have been caught through its link.
+    vi.mocked(getCached).mockImplementation(async (name: string) =>
+      name.toLowerCase() === 'blocked' ? JAPAN : CANADA,
+    )
+    pushSettings({
+      blockedCountries: ['Japan'],
+      hideBlockedLocations: 'collapse',
+    })
+  })
+
+  afterEach(() => {
+    pushSettings({ filterLinkedPosts: 'none', hideBlockedLocations: 'off' })
+  })
+
+  async function drawn(article: HTMLElement): Promise<HTMLElement> {
+    document.body.appendChild(article)
+    await flushAsync()
+    await flushAsync()
+    return article
+  }
+
+  it('collapses the whole post quoting a filtered one, saying so', async () => {
+    pushSettings({ filterLinkedPosts: 'quotes' })
+    const article = await drawn(makeQuoteTweetArticle('outer', 'blocked'))
+
+    expect(article.getAttribute('data-x-loc-hidden')).toBe('collapse')
+    const label = article.querySelector(':scope > .x-loc-hidden-ph')
+    expect(label?.textContent).toContain('quotes a post from')
+    expect(label?.textContent).toContain('Japan')
+  })
+
+  it('leaves the quoting post readable when only replies are chosen', async () => {
+    pushSettings({ filterLinkedPosts: 'replies' })
+    const article = await drawn(makeQuoteTweetArticle('outer', 'blocked'))
+
+    expect(article.hasAttribute('data-x-loc-hidden')).toBe(false)
+    const quote = article.querySelector('div[role="link"]')!
+    expect(quote.getAttribute('data-x-loc-quote-hidden')).toBe('collapse')
+  })
+
+  it("collapses a reply to a filtered account's post", async () => {
+    pushSettings({ filterLinkedPosts: 'replies' })
+    sendReplyLinks([
+      { tweetId: '200', parentId: '100', parentAuthor: 'blocked' },
+    ])
+    const article = await drawn(makeReplyArticle('replier', '200'))
+
+    expect(article.getAttribute('data-x-loc-hidden')).toBe('collapse')
+    expect(article.querySelector('.x-loc-hidden-ph')?.textContent).toContain(
+      'replies to a post from',
+    )
+  })
+
+  it('leaves replies to a clean account alone', async () => {
+    pushSettings({ filterLinkedPosts: 'both' })
+    sendReplyLinks([{ tweetId: '200', parentId: '100', parentAuthor: 'clean' }])
+    const article = await drawn(makeReplyArticle('replier', '200'))
+
+    expect(article.hasAttribute('data-x-loc-hidden')).toBe(false)
+  })
+
+  // X's response and its render race: the page script parses its own copy of
+  // the response, and X can draw the post before that copy is read.
+  it('collapses a reply whose link arrives after the post was drawn', async () => {
+    pushSettings({ filterLinkedPosts: 'replies' })
+    const article = await drawn(makeReplyArticle('replier', '200'))
+    expect(article.hasAttribute('data-x-loc-hidden')).toBe(false)
+
+    sendReplyLinks([
+      { tweetId: '200', parentId: '100', parentAuthor: 'blocked' },
+    ])
+    await flushAsync()
+
+    expect(article.getAttribute('data-x-loc-hidden')).toBe('collapse')
+  })
+
+  // Opening a filtered post's own page is the reader asking to see it, and
+  // every reply on that page answers it - collapsing them all is no answer.
+  it('leaves replies to the post a status page is about', async () => {
+    history.pushState({}, '', '/blocked/status/100')
+    pushSettings({ filterLinkedPosts: 'replies' })
+    sendReplyLinks([
+      { tweetId: '200', parentId: '100', parentAuthor: 'blocked' },
+      { tweetId: '300', parentId: '200', parentAuthor: 'blocked' },
+    ])
+    const toPrimary = await drawn(makeReplyArticle('replier', '200'))
+    const deeper = await drawn(makeReplyArticle('other', '300'))
+
+    expect(toPrimary.hasAttribute('data-x-loc-hidden')).toBe(false)
+    // A reply further down the thread answers someone else's post, not the page's.
+    expect(deeper.getAttribute('data-x-loc-hidden')).toBe('collapse')
+  })
+
+  it("names the author's own filter over the post it links to", async () => {
+    pushSettings({ filterLinkedPosts: 'both' })
+    vi.mocked(getCached).mockImplementation(async (name: string) =>
+      ['blocked', 'outer'].includes(name.toLowerCase()) ? JAPAN : CANADA,
+    )
+    const article = await drawn(makeQuoteTweetArticle('outer', 'blocked'))
+
+    const label = article.querySelector(':scope > .x-loc-hidden-ph')
+    expect(label?.textContent).not.toContain('quotes a post from')
+    expect(label?.textContent).toContain('Japan')
+  })
+
+  it('takes the post away entirely in hide mode', async () => {
+    pushSettings({ filterLinkedPosts: 'quotes', hideBlockedLocations: 'hide' })
+    const article = await drawn(makeQuoteTweetArticle('outer', 'blocked'))
+
+    expect(article.getAttribute('data-x-loc-hidden')).toBe('hide')
+    expect(article.querySelector(':scope > .x-loc-hidden-ph')).toBeNull()
+  })
+
+  it('takes nothing away while filtered posts are shown normally', async () => {
+    pushSettings({ filterLinkedPosts: 'both', hideBlockedLocations: 'off' })
+    sendReplyLinks([
+      { tweetId: '200', parentId: '100', parentAuthor: 'blocked' },
+    ])
+    const quoting = await drawn(makeQuoteTweetArticle('outer', 'blocked'))
+    const reply = await drawn(makeReplyArticle('replier', '200'))
+
+    expect(quoting.hasAttribute('data-x-loc-hidden')).toBe(false)
+    expect(reply.hasAttribute('data-x-loc-hidden')).toBe(false)
+  })
+
+  it('applies a change of choice to the posts already on screen', async () => {
+    sendReplyLinks([
+      { tweetId: '200', parentId: '100', parentAuthor: 'blocked' },
+    ])
+    const quoting = await drawn(makeQuoteTweetArticle('outer', 'blocked'))
+    const reply = await drawn(makeReplyArticle('replier', '200'))
+    expect(quoting.hasAttribute('data-x-loc-hidden')).toBe(false)
+
+    pushSettings({ filterLinkedPosts: 'both' })
+    await flushAsync()
+    expect(quoting.getAttribute('data-x-loc-hidden')).toBe('collapse')
+    expect(reply.getAttribute('data-x-loc-hidden')).toBe('collapse')
+
+    pushSettings({ filterLinkedPosts: 'none' })
+    await flushAsync()
+    expect(quoting.hasAttribute('data-x-loc-hidden')).toBe(false)
+    expect(reply.hasAttribute('data-x-loc-hidden')).toBe(false)
+  })
+
+  // The quote's author is the one caught, and the reader has not seen their
+  // post yet; the author of this one was never filtered, so there is no one to spare.
+  it('offers no exception button on a post revealed from a linked collapse', async () => {
+    pushSettings({ filterLinkedPosts: 'quotes' })
+    const article = await drawn(makeQuoteTweetArticle('outer', 'blocked'))
+
+    article
+      .querySelector<HTMLElement>(
+        ':scope > .x-loc-hidden-ph .x-loc-hidden-show',
+      )!
+      .click()
+    await flushAsync()
+
+    expect(article.hasAttribute('data-x-loc-hidden')).toBe(false)
+    expect(article.querySelector('.x-loc-exc-btn')).toBeNull()
+    // The quote stays behind its own placeholder: "Show" was for the post.
+    const quote = article.querySelector('div[role="link"]')!
+    expect(quote.getAttribute('data-x-loc-quote-hidden')).toBe('collapse')
+  })
+
+  it('collapses the replies once another tab resolves the account they answer', async () => {
+    vi.mocked(getCached).mockResolvedValue(undefined)
+    pushSettings({ filterLinkedPosts: 'replies' })
+    sendReplyLinks([
+      { tweetId: '200', parentId: '100', parentAuthor: 'blocked' },
+    ])
+    const reply = await drawn(makeReplyArticle('replier', '200'))
+    expect(reply.hasAttribute('data-x-loc-hidden')).toBe(false)
+
+    vi.mocked(getCached).mockImplementation(async (name: string) =>
+      name.toLowerCase() === 'blocked' ? JAPAN : CANADA,
+    )
+    onMessageCallback({ type: 'LOOKUP_RESOLVED', userName: 'blocked' })
+    await flushAsync()
+
+    expect(reply.getAttribute('data-x-loc-hidden')).toBe('collapse')
+  })
+})
+
 function pushSettings(changes: Record<string, unknown>) {
   const wrapped: Record<string, { newValue: unknown }> = {}
   for (const [key, newValue] of Object.entries(changes)) {
@@ -4752,6 +4970,12 @@ const JAPAN = {
   location: 'Japan',
   locationAccurate: true,
   source: 'Japan App Store' as const,
+}
+
+const CANADA = {
+  location: 'Canada',
+  locationAccurate: true,
+  source: 'Canada App Store' as const,
 }
 
 describe('region filtering', () => {

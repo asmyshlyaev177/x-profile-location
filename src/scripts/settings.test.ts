@@ -4,6 +4,7 @@ import {
   BLOCKED_COUNTRIES_KEY,
   EXTENSION_ENABLED_KEY,
   HIDE_BLOCKED_LOCATIONS_KEY,
+  LINKED_POSTS_KEY,
   HIGHLIGHT_EXCEPTIONS_KEY,
   HIGHLIGHT_KEYWORDS_KEY,
   PREFETCH_SHARE_KEY,
@@ -191,6 +192,17 @@ describe('reading a setting', () => {
     expect(defaultSetting(SHOW_LOCATION_IN_FEED_KEY)).toBe(true)
     expect(readSetting(SHOW_LOCATION_IN_FEED_KEY, {})).toBe(true)
     expect(readSetting(HIDE_BLOCKED_LOCATIONS_KEY, {})).toBe('collapse')
+  })
+
+  // Off by default: an update must not start taking away posts nobody filtered.
+  it('leaves posts quoting or replying to a filtered one alone unless chosen', () => {
+    expect(readSetting(LINKED_POSTS_KEY, {})).toBe('none')
+    expect(readSetting(LINKED_POSTS_KEY, { [LINKED_POSTS_KEY]: 'both' })).toBe(
+      'both',
+    )
+    expect(
+      readSetting(LINKED_POSTS_KEY, { [LINKED_POSTS_KEY]: 'everything' }),
+    ).toBe('none')
   })
 
   it('lets a stored false win, which is the whole point of a default-on switch', () => {

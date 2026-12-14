@@ -15,6 +15,7 @@ it is what owns its own state and needs none of that:
 | `tweet-dom.ts`      | X's selectors and the readers over them. A renamed testid breaks this only.   |
 | `enabled.ts`        | The master switch, asked by nearly every entry point.                         |
 | `filters.ts`        | The filter settings, `activeMatches`/`hideMatchFor`, and what to call a rule. |
+| `linked-posts.ts`   | Which account takes a post away - its author, or the one it quotes or answers. |
 | `highlight.ts`      | The keyword/flag rule, its settings, and the marks it paints.                 |
 | `lookup.ts`         | `fetchLocationData` - one `AboutAccountQuery`, and the report to the broker.  |
 | `overlays.ts`       | The bottom-centre slot: rate-limit countdown, swipe answer, rating ask.       |
@@ -184,6 +185,18 @@ which is what the section below is about; that is also why `.x-loc-icon-abbr` ca
 `min-height`, since a region is drawn as a word and the warning as an emoji, and without it
 the swap was 12px of post height appearing and disappearing
 (`visual/location-row.spec.ts` measures it).
+
+## Quotes and replies of a filtered post
+
+`LINKED_POSTS_KEY` (`none` / `quotes` / `replies` / `both`, default `none`) lets a post go with the one it quotes or answers. It acts only through `hideMode`: collapsed or hidden exactly as a filtered post is, nothing at all while that is `off`. The popup greys the select out then.
+
+- One verdict per post, `postHideReason()`: the author's own first, then the quoted account, then the one answered. A post whose author is filtered is never blamed on its quote.
+- The quote card still collapses on its own whatever this says, so "Show" on a post taken for its quote opens the post and leaves the quote folded.
+- A post revealed from a linked collapse gets **no** exception button: the account caught is the other one, and the reader has seen nothing of theirs to judge.
+- **What a post answers comes from X's responses, not the DOM.** "Replying to @x" appears only in the feed, in the reader's language, and never inside a thread. `page-script` reads `legacy.in_reply_to_screen_name` / `in_reply_to_status_id_str` off every Tweet node (`extract-replies.ts`) and sends them with the users in `x-loc-timeline-data`; the post is matched by the id in its timestamp permalink (`tweetIdOf`). Measured 2026-12-14 over the two TweetDetail responses in `e2e/recordings/location__tweet-detail_-inline*.har`: 79 Tweet nodes, 70 replies, every one carrying both fields and none only one.
+- Replies are also read from the Following tab, search, a profile's replies and lists, which prefetch never covered, so those responses send links and no users: reading them must not start spending the lookup budget there.
+- The links can land after X has drawn the post, since the page script parses its own copy of the response; `hideRepliesLinked()` judges those posts again.
+- **A reply to the post a status page is about is never taken.** The reader opened it on purpose, the same reasoning as the primary post never collapsing, and otherwise opening a filtered post's page would fold every reply on it. Replies further down the thread answer someone else and are judged as usual.
 
 ## Which place a location rule judges
 

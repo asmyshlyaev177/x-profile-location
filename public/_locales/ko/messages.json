@@ -311,6 +311,30 @@
   "hideModeHideLong": {
     "message": "완전히 숨기기"
   },
+  "linkedPosts": {
+    "message": "인용 및 답글"
+  },
+  "linkedPostsDesc": {
+    "message": "「없음」이면 필터된 게시물을 인용한 게시물은 그대로 보이고 안의 인용만 접힙니다. 인용, 답글 또는 둘 다를 고르면 위와 같은 방식으로 게시물 전체를 없앱니다. 페이지의 주 게시물에 대한 답글은 항상 남습니다."
+  },
+  "linkedPostsNone": {
+    "message": "없음"
+  },
+  "linkedPostsQuotes": {
+    "message": "인용"
+  },
+  "linkedPostsReplies": {
+    "message": "답글"
+  },
+  "linkedPostsBoth": {
+    "message": "둘 다"
+  },
+  "hiddenQuoteLabel": {
+    "message": "🚫 숨김 · $1 $2 게시물 인용"
+  },
+  "hiddenReplyLabel": {
+    "message": "🚫 숨김 · $1 $2 게시물에 답글"
+  },
   "cardAffiliations": {
     "message": "소속"
   },

@@ -104,9 +104,9 @@ page-script.ts                      content.tsx
   │                                  │  from page-script.ts
   ├─ captures auth headers ─────────►│  apiHeaders = captured headers
   │  (x-loc-headers-captured)        │
-  └─ extracts users from ───────────►│  mergeCached(userName, { bio })
-     HomeTimeline/TweetDetail         │
-     (x-loc-users-data)              │  fetchLocationData(userName)
+  └─ extracts users and ───────────►│  mergeCached(userName, { bio })
+     reply links from timelines      │
+     (x-loc-timeline-data)           │  fetchLocationData(userName)
                                      │    → AboutAccountQuery HTTP GET
                                      │    → mergeCached(userName, locationData)
                                      │    → inject row into DOM

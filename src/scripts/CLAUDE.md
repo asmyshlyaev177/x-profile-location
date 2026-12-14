@@ -25,6 +25,7 @@ duplicates it.
 | `content/resize`     | `whenSafeToResize` - collapse a post without X scrolling the window under it.       |
 | `content/snapshot`   | `decorateSnapshot` - the post as it goes into a shared image.                       |
 | `extract-users.ts`   | Recursive GraphQL walker. Finds `__typename: 'User'` nodes to depth 20.             |
+| `extract-replies.ts` | The same walk for Tweet nodes: which post each reply answers, and whose.            |
 | `cache/cache.ts`     | IndexedDB wrapper (idb-keyval). 30-day TTL, keys are lowercased usernames.          |
 | `cache/shared-cache` | Client for the optional community cache; batch lookup + contribute, opt-in.         |
 | `cache/cache-api`    | The one route to the cache server: tabs and popup ask, the service worker fetches.  |
@@ -209,6 +210,7 @@ HIGHLIGHT_KEYWORDS_KEY = 'highlightKeywords' // {text, mode}[]; mode default 'wo
 HIGHLIGHT_FLAGS_KEY = 'highlightFlags'
 SHOW_LOCATION_IN_FEED_KEY = 'showLocationInFeed' // default ON
 HIDE_BLOCKED_LOCATIONS_KEY = 'hideBlockedLocations' // 'off' | 'collapse' | 'hide'; default 'collapse'
+LINKED_POSTS_KEY = 'filterLinkedPosts' // 'none' | 'quotes' | 'replies' | 'both'; default 'none'
 LOCATION_MATCHING_KEY = 'locationMatching' // { preferredPlace, isLocationUsedWithoutStore, isVpnLocationCounted }; default store / on / off
 BACKGROUND_PREFETCH_KEY = 'backgroundPrefetch' // default ON
 PREFETCH_SHARE_KEY = 'prefetchShare' // default 0.85

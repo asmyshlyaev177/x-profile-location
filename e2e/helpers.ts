@@ -737,18 +737,31 @@ export async function setCheckboxOption(
  * enough to exhaust the budget and make later tests fail on 429s instead of on
  * their own behaviour.
  */
+export type AboutProfile = {
+  account_based_in: string | null
+  location_accurate?: boolean
+  source?: string | null
+}
+
+/** The handle an AboutAccountQuery asks about, from its `variables`. */
+function aboutScreenName(url: string): string {
+  const variables = new URL(url).searchParams.get('variables') ?? '{}'
+  return (JSON.parse(variables) as { screenName?: string }).screenName ?? ''
+}
+
 export async function mockAboutAccount(
   page: Page,
-  profile: {
-    account_based_in: string | null
-    location_accurate?: boolean
-    source?: string | null
-  },
+  // One answer for everyone, or one per handle.
+  answer: AboutProfile | ((screenName: string) => Promise<AboutProfile>),
   // Answers only once this settles, so a lookup can be held open mid-flight.
   { until }: { until?: Promise<unknown> } = {},
 ): Promise<void> {
   await page.route(/AboutAccountQuery/, async (route) => {
     await until
+    const profile =
+      typeof answer === 'function'
+        ? await answer(aboutScreenName(route.request().url()))
+        : answer
     await route.fulfill({
       status: 200,
       headers: { 'content-type': 'application/json' },
@@ -835,7 +848,7 @@ export async function hoverAnyReplyForLocation(page: Page): Promise<Locator> {
  */
 export async function mockLocationApis(
   page: Page,
-  profile: Parameters<typeof mockAboutAccount>[1],
+  profile: AboutProfile,
 ): Promise<void> {
   await mockSharedCache(page, null)
   await mockAboutAccount(page, profile)
@@ -864,14 +877,18 @@ export async function mockCacheCount(page: Page, profiles: number) {
  * neither reading (responses would vary by what other users contributed) nor
  * writing (test data would end up in the shared consensus).
  *
- * Answers every batch lookup with `profile` for each username asked about, or
- * with no hits when `profile` is null. Contribution POSTs are captured and
+ * Answers every batch lookup with `answer` for each username asked about (or
+ * what it returns for that name), with no hit where that is null. Contribution POSTs are captured and
  * acknowledged. Both arrays keep filling as the page makes further calls.
  * Routed on the context, because the service worker makes these requests.
  */
 export async function mockSharedCache(
   page: Page,
-  profile: SharedCacheProfile | null,
+  // One answer for everyone, or one per handle; null is a miss.
+  answer:
+    | SharedCacheProfile
+    | null
+    | ((username: string) => Promise<SharedCacheProfile | null>),
   { contributionStatus = 200 }: { contributionStatus?: number } = {},
 ): Promise<{
   served: string[]
@@ -893,7 +910,15 @@ export async function mockSharedCache(
       const body = route.request().postDataJSON() as { usernames?: string[] }
       const names = body?.usernames ?? []
       lookups.push({ usernames: names })
-      const profiles = profile ? names.map((u) => ({ u, ...profile })) : []
+      const answers = await Promise.all(
+        names.map((u) =>
+          typeof answer === 'function' ? answer(u) : Promise.resolve(answer),
+        ),
+      )
+      const profiles = names.flatMap((u, i) => {
+        const profile = answers[i]
+        return profile ? [{ u, ...profile }] : []
+      })
       served.push(...profiles.map((p) => p.u))
 
       await route.fulfill({

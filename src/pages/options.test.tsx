@@ -9,6 +9,7 @@ import {
   BLOCKED_COUNTRIES_KEY,
   EXTENSION_ENABLED_KEY,
   HIGHLIGHT_EXCEPTIONS_KEY,
+  LINKED_POSTS_KEY,
   LOCATION_MATCHING_KEY,
   MIN_CONFIDENCE_KEY,
   OPTIONS_TAB_KEY,
@@ -789,5 +790,29 @@ describe('which place a blocked location goes by', () => {
         isVpnLocationCounted: false,
       },
     })
+  })
+})
+
+describe('posts quoting or replying to a filtered one', () => {
+  function linkedSelect(root: ParentNode) {
+    const card = section(root, 'What happens to a filtered post')
+    return card.querySelectorAll('select')[1] as HTMLSelectElement
+  }
+
+  it('writes the choice to the key the content script reads', async () => {
+    const { container } = mountStored({}, 'filters')
+    await waitFor(() => expect(linkedSelect(container).value).toBe('none'))
+
+    fireEvent.change(linkedSelect(container), { target: { value: 'quotes' } })
+    expect(setMock).toHaveBeenLastCalledWith({ [LINKED_POSTS_KEY]: 'quotes' })
+  })
+
+  it('is greyed out while filtered posts are shown normally', async () => {
+    const { container } = mountStored(
+      { hideBlockedLocations: 'off', [LINKED_POSTS_KEY]: 'both' },
+      'filters',
+    )
+    await waitFor(() => expect(linkedSelect(container).value).toBe('both'))
+    expect(linkedSelect(container).disabled).toBe(true)
   })
 })

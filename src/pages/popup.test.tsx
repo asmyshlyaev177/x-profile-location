@@ -1,7 +1,9 @@
 import {
   BLOCKED_COUNTRIES_KEY,
   EXTENSION_ENABLED_KEY,
+  HIDE_BLOCKED_LOCATIONS_KEY,
   HIGHLIGHT_KEYWORDS_KEY,
+  LINKED_POSTS_KEY,
   LOCATION_MATCHING_KEY,
   POPUP_SECTION_KEY,
   RATE_PROMPT_KEY,
@@ -352,6 +354,44 @@ describe('editing the filters from the popup', () => {
       Object.keys(c[0] as object),
     )
     expect(written.filter((key) => key !== SHARED_CACHE_COUNT_KEY)).toEqual([])
+  })
+})
+
+describe('posts quoting or replying to a filtered one', () => {
+  function linkedSelect(getByLabelText: (text: string) => HTMLElement) {
+    return getByLabelText('Quotes & replies to them') as HTMLSelectElement
+  }
+
+  it('starts on None and writes the choice to the key the content script reads', async () => {
+    const { getByLabelText } = mountStored({})
+    const select = await waitFor(() => linkedSelect(getByLabelText))
+    expect(select.value).toBe('none')
+
+    fireEvent.change(select, { target: { value: 'both' } })
+    expect(lastWrite(LINKED_POSTS_KEY)).toBe('both')
+  })
+
+  it('shows the stored choice', async () => {
+    const { getByLabelText } = mountStored({ [LINKED_POSTS_KEY]: 'replies' })
+    await waitFor(() =>
+      expect(linkedSelect(getByLabelText).value).toBe('replies'),
+    )
+  })
+
+  // With filtered posts shown normally there is nothing for a linked post to
+  // follow, so the choice is greyed out rather than looking like it does something.
+  it('is greyed out while filtered posts are shown normally', async () => {
+    const { getByLabelText } = mountStored({
+      [HIDE_BLOCKED_LOCATIONS_KEY]: 'off',
+    })
+    await waitFor(() =>
+      expect(linkedSelect(getByLabelText).disabled).toBe(true),
+    )
+
+    fireEvent.change(getByLabelText('Filtered posts'), {
+      target: { value: 'collapse' },
+    })
+    expect(linkedSelect(getByLabelText).disabled).toBe(false)
   })
 })
 

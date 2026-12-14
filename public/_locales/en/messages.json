@@ -391,6 +391,38 @@
     "message": "Hide completely",
     "description": "Filtered-post mode, settings page wording."
   },
+  "linkedPosts": {
+    "message": "Quotes & replies to them",
+    "description": "Label on the selector that decides whether a post quoting or replying to a filtered post is taken away with it. Sits in the popup next to filteredPosts - keep short."
+  },
+  "linkedPostsDesc": {
+    "message": "With None, a post quoting a filtered one stays readable and only the quote inside it is collapsed. Pick Quotes, Replies or Both to take the whole post away instead, the same way as above. A reply to the post a page is about always stays.",
+    "description": "Settings-page help under linkedPosts."
+  },
+  "linkedPostsNone": {
+    "message": "None",
+    "description": "Linked-post mode: leave posts quoting or replying to a filtered one alone."
+  },
+  "linkedPostsQuotes": {
+    "message": "Quotes",
+    "description": "Linked-post mode: take away posts quoting a filtered one."
+  },
+  "linkedPostsReplies": {
+    "message": "Replies",
+    "description": "Linked-post mode: take away replies to a filtered post."
+  },
+  "linkedPostsBoth": {
+    "message": "Both",
+    "description": "Linked-post mode: quotes and replies alike."
+  },
+  "hiddenQuoteLabel": {
+    "message": "🚫 Hidden · quotes a post from $1 $2",
+    "description": "Label on a post collapsed because it quotes a filtered post. $1 is a flag or icon, $2 the reason (a country, an organisation)."
+  },
+  "hiddenReplyLabel": {
+    "message": "🚫 Hidden · replies to a post from $1 $2",
+    "description": "Label on a post collapsed because it replies to a filtered post. $1 is a flag or icon, $2 the reason (a country, an organisation)."
+  },
   "cardAffiliations": {
     "message": "Affiliations"
   },

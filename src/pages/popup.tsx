@@ -4,8 +4,10 @@ import {
   isWebAccountLocationUsed,
   defaultSetting,
   type HideBlockedMode,
+  type LinkedPostFilter,
   type LocationMatching,
   normalizeHideBlockedMode,
+  normalizeLinkedPostFilter,
   normalizePopupSection,
   normalizeRatePrompt,
   normalizeUsageStats,
@@ -20,6 +22,7 @@ import {
   BLOCKED_COUNTRIES_KEY,
   EXTENSION_ENABLED_KEY,
   HIDE_BLOCKED_LOCATIONS_KEY,
+  LINKED_POSTS_KEY,
   HIGHLIGHT_KEYWORDS_KEY,
   LOCATION_MATCHING_KEY,
   POPUP_SECTION_KEY,
@@ -251,6 +254,9 @@ export function Popup() {
   const [hideMode, setHideMode] = useState<HideBlockedMode>(
     defaultSetting(HIDE_BLOCKED_LOCATIONS_KEY),
   )
+  const [linkedPosts, setLinkedPosts] = useState<LinkedPostFilter>(
+    defaultSetting(LINKED_POSTS_KEY),
+  )
   const [blocked, setBlocked] = useState<string[]>([])
   // Read-only here: the member picker is the options page's.
   const [exclusions, setExclusions] = useState<RegionExclusions>({})
@@ -290,6 +296,7 @@ export function Popup() {
         SHOW_LOCATION_IN_FEED_KEY,
         SHOW_ACCOUNT_CARD_KEY,
         HIDE_BLOCKED_LOCATIONS_KEY,
+        LINKED_POSTS_KEY,
         BLOCKED_COUNTRIES_KEY,
         REGION_EXCLUSIONS_KEY,
         LOCATION_MATCHING_KEY,
@@ -305,6 +312,7 @@ export function Popup() {
         setInFeed(readSetting(SHOW_LOCATION_IN_FEED_KEY, r))
         setAccountCard(readSetting(SHOW_ACCOUNT_CARD_KEY, r))
         setHideMode(readSetting(HIDE_BLOCKED_LOCATIONS_KEY, r))
+        setLinkedPosts(readSetting(LINKED_POSTS_KEY, r))
         setBlocked(readSetting(BLOCKED_COUNTRIES_KEY, r))
         setExclusions(readSetting(REGION_EXCLUSIONS_KEY, r))
         setMatching(readSetting(LOCATION_MATCHING_KEY, r))
@@ -441,6 +449,27 @@ export function Popup() {
             <option value="off">{t('hideModeOff')}</option>
             <option value="collapse">{t('hideModeCollapse')}</option>
             <option value="hide">{t('hideModeHide')}</option>
+          </select>
+        </label>
+
+        <label class={css.selectRow}>
+          <span>{t('linkedPosts')}</span>
+          <select
+            value={linkedPosts}
+            // With filtered posts shown normally, nothing linked to one goes either.
+            disabled={!enabled || hideMode === 'off'}
+            onChange={(e) => {
+              const next = normalizeLinkedPostFilter(
+                (e.target as HTMLSelectElement).value,
+              )
+              setLinkedPosts(next)
+              write(LINKED_POSTS_KEY, next)
+            }}
+          >
+            <option value="none">{t('linkedPostsNone')}</option>
+            <option value="quotes">{t('linkedPostsQuotes')}</option>
+            <option value="replies">{t('linkedPostsReplies')}</option>
+            <option value="both">{t('linkedPostsBoth')}</option>
           </select>
         </label>
 

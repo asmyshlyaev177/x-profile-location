@@ -311,6 +311,30 @@
   "hideModeHideLong": {
     "message": "Tamamen gizle"
   },
+  "linkedPosts": {
+    "message": "Alıntılar ve yanıtlar"
+  },
+  "linkedPostsDesc": {
+    "message": "Hiçbiri seçiliyken filtrelenmiş bir gönderiyi alıntılayan gönderi okunur kalır, yalnızca içindeki alıntı daraltılır. Gönderinin tamamını yukarıdaki gibi kaldırmak için Alıntılar, Yanıtlar veya İkisi’ni seçin. Sayfanın ana gönderisine verilen yanıt her zaman kalır."
+  },
+  "linkedPostsNone": {
+    "message": "Hiçbiri"
+  },
+  "linkedPostsQuotes": {
+    "message": "Alıntılar"
+  },
+  "linkedPostsReplies": {
+    "message": "Yanıtlar"
+  },
+  "linkedPostsBoth": {
+    "message": "İkisi"
+  },
+  "hiddenQuoteLabel": {
+    "message": "🚫 Gizlendi · $1 $2 kaynaklı bir gönderiyi alıntılıyor"
+  },
+  "hiddenReplyLabel": {
+    "message": "🚫 Gizlendi · $1 $2 kaynaklı bir gönderiye yanıt"
+  },
   "cardAffiliations": {
     "message": "Bağlı kuruluşlar"
   },

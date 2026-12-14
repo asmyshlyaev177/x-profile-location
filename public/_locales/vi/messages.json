@@ -311,6 +311,30 @@
   "hideModeHideLong": {
     "message": "Ẩn hoàn toàn"
   },
+  "linkedPosts": {
+    "message": "Trích dẫn & trả lời"
+  },
+  "linkedPostsDesc": {
+    "message": "Với Không, bài đăng trích dẫn bài bị lọc vẫn đọc được và chỉ phần trích dẫn bị thu gọn. Chọn Trích dẫn, Trả lời hoặc Cả hai để bỏ cả bài đăng như ở trên. Trả lời cho bài đăng chính của trang luôn được giữ lại."
+  },
+  "linkedPostsNone": {
+    "message": "Không"
+  },
+  "linkedPostsQuotes": {
+    "message": "Trích dẫn"
+  },
+  "linkedPostsReplies": {
+    "message": "Trả lời"
+  },
+  "linkedPostsBoth": {
+    "message": "Cả hai"
+  },
+  "hiddenQuoteLabel": {
+    "message": "🚫 Đã ẩn · trích dẫn bài đăng từ $1 $2"
+  },
+  "hiddenReplyLabel": {
+    "message": "🚫 Đã ẩn · trả lời bài đăng từ $1 $2"
+  },
   "cardAffiliations": {
     "message": "Tổ chức"
   },

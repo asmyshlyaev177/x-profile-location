@@ -311,6 +311,30 @@
   "hideModeHideLong": {
     "message": "ซ่อนทั้งหมด"
   },
+  "linkedPosts": {
+    "message": "การอ้างอิงและการตอบกลับ"
+  },
+  "linkedPostsDesc": {
+    "message": "เมื่อเลือก ไม่มี โพสต์ที่อ้างอิงโพสต์ที่ถูกกรองยังอ่านได้ และพับเฉพาะส่วนที่อ้างอิง เลือก อ้างอิง ตอบกลับ หรือ ทั้งสอง เพื่อนำทั้งโพสต์ออกแบบเดียวกับด้านบน การตอบกลับโพสต์หลักของหน้าจะคงอยู่เสมอ"
+  },
+  "linkedPostsNone": {
+    "message": "ไม่มี"
+  },
+  "linkedPostsQuotes": {
+    "message": "อ้างอิง"
+  },
+  "linkedPostsReplies": {
+    "message": "ตอบกลับ"
+  },
+  "linkedPostsBoth": {
+    "message": "ทั้งสอง"
+  },
+  "hiddenQuoteLabel": {
+    "message": "🚫 ซ่อน · อ้างอิงโพสต์จาก $1 $2"
+  },
+  "hiddenReplyLabel": {
+    "message": "🚫 ซ่อน · ตอบกลับโพสต์จาก $1 $2"
+  },
   "cardAffiliations": {
     "message": "สังกัด"
   },
