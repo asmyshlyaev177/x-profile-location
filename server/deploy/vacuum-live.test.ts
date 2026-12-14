@@ -35,7 +35,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createOldLayoutDatabase } from './fixtures/old-layout.ts'
 
 const DEPLOY = import.meta.dirname
 const SERVER = join(DEPLOY, '..')
@@ -431,33 +430,5 @@ describe.skipIf(MISSING.length > 0)(
         `[vacuum] ${dbMb} MB database: ${refused.length} requests refused over ${outageMs}ms (sampled every ${LOAD_INTERVAL_MS}ms), script ${scriptMs}ms, slowest failure ${slowest}ms`,
       )
     }, 120_000)
-
-    it('converts a file from before votes-only, and the server serves its votes', async () => {
-      // The server refuses that layout at boot, so the conversion is the only
-      // way across; healthz alone would not show a label id read as the wrong text.
-      createOldLayoutDatabase(dbPath)
-      const r = await runVacuum()
-      expect(r.err).toBe('')
-      expect(r.code).toBe(0)
-      expect(r.out).toContain('converted to the votes-only layout')
-
-      // One vote each in the fixture, so each answer is that vote.
-      const read = await fetch(`http://127.0.0.1:${port}/v1/loc/batch`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ usernames: ['carol', 'dave'] }),
-      })
-      expect(read.ok).toBe(true)
-      const served = (await read.json()) as {
-        profiles: { u: string; loc: string; src: string; conf: number }[]
-      }
-      const byName = new Map(served.profiles.map((p) => [p.u, p]))
-      expect(byName.get('carol')).toMatchObject({ loc: 'Japan', src: 'web' })
-      expect(byName.get('dave')).toMatchObject({ loc: 'web', src: 'Peru' })
-
-      const after = await contribute('after_the_conversion', 'seed-client')
-      expect(after.ok).toBe(true)
-      expect(storedVotes().has('after_the_conversion')).toBe(true)
-    }, 60_000)
   },
 )

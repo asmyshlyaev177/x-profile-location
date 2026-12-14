@@ -191,7 +191,7 @@ pnpm db:init            # applies schema.sql to remote D1
 pnpm deploy             # prints the Worker URL
 ```
 
-A D1 database made before the votes-only layout (2026-11) still has its `profiles` table, and `schema.sql` never converts an existing table. The Worker has no boot check, so this version deployed onto such a database fails every contribution (the old `location_votes` has no `net` column) and serves every profile as "no location". Deploy it onto a database made from the current `schema.sql`.
+A D1 database made before the votes-only layout (2026-11) has the old layout, which this version cannot use, so deploy onto a fresh D1 database made from `schema.sql`, or convert a dump with the tools at commit `b9aad5d` (its `deploy/vacuum.ts` and `deploy/votes-only.sql`).
 
 Free tiers: Workers 100k req/day, D1 5 GB storage, 5M rows read/day, **100k rows
 written/day**. That last one is the binding constraint — measured at ~670 rows
@@ -467,7 +467,7 @@ npx wrangler d1 execute x-loc-cache --remote --command \
   "SELECT COUNT(DISTINCT username) AS profiles, COUNT(*) AS votes FROM location_votes"
 ```
 
-A dump of a D1 database in the layout from before votes-only carries `profiles` rows and text locations, so it replays only into that layout: replay it into a file made from that commit's `schema.sql`, then convert the file with `deploy/vacuum.ts` (see "Compacting the database").
+A dump of a D1 database from before the votes-only layout (2026-11) has the old layout, which this version cannot use, so convert it with the tools at commit `b9aad5d` (its `deploy/vacuum.ts` and `deploy/votes-only.sql`) before replaying it here.
 
 **Replay onto the VPS.** `sqlite3` may not be installed; it is worth having
 anyway for the operating commands below.
@@ -901,7 +901,7 @@ running `VACUUM` in place:
    points at [Restore](#restore).
 2. Checks there is room beside the database for a second copy of it. This is
    the one script that can fill the disk the server writes to.
-3. Stops the service, rebuilds with `VACUUM INTO`, and verifies the result with `integrity_check` and the vote and username counts, which must equal the live file's: the service is stopped, so any difference is a bad rebuild. A failure at any point leaves the original in place and restarts the service, except in a [conversion](#converting-to-the-votes-only-layout-2026-11), where the service stays stopped because the code checked out cannot serve the original.
+3. Stops the service, rebuilds with `VACUUM INTO`, and verifies the result with `integrity_check` and the vote and username counts, which must equal the live file's: the service is stopped, so any difference is a bad rebuild. A failure at any point leaves the original in place and restarts the service.
 4. Swaps it in, moving `-wal`/`-shm` aside with the file they belong to, and
    confirms `/healthz`. The original is kept as `*.replaced-<stamp>`; delete
    it once this has proven out.
@@ -935,32 +935,6 @@ for the entire rewrite, against a `busy_timeout` of 5 s, and it stages the new
 database in the WAL before checkpointing — peak disk of roughly twice the
 file, on the disk the backups are already sharing. It also cannot be verified
 before it commits, or rolled back after.
-
-#### Converting to the votes-only layout (2026-11)
-
-Until 2026-11 the database kept a `profiles` table beside the votes and stored locations as text. A file made then keeps that layout, because `CREATE TABLE IF NOT EXISTS` never changes a table that exists, and this version refuses to start on it. Were it to start, every contribution would fail with 500 and write nothing, because the old `location_votes` has no `net` column, and every old profile would be served as "no location" with `/healthz` green. `vacuum.ts` converts it. When the live file has a `profiles` table, the rebuild is a new file made from `schema.sql` and filled by [`deploy/votes-only.sql`](deploy/votes-only.sql), then packed with `VACUUM INTO`. Besides the integrity check and the exact counts, every vote is read back through `labels` and compared with the live row. The swap and the kept original are the same as for a compaction.
-
-`update.ts` cannot do this deploy alone: the new code fails to start on the old file, so it rolls back. Pull by hand, let `vacuum.ts` convert and start the new code, then run `update.ts` for the units:
-
-```bash
-sudo systemctl start x-loc-backup.service             # a fresh verified archive first
-sudo systemctl start x-loc-vacuum.service             # waits for the compaction that backup queued
-cd /opt/x-loc-cache && sudo git pull                   # the running process keeps the old code
-sudo /opt/x-loc-cache/server/deploy/vacuum.ts -y       # stop, convert, verify, swap, start the new code
-cd /opt/x-loc-cache/server && npm run update           # unit sync, settings note, restart, healthz
-sudo cp /opt/x-loc-cache/server/deploy/Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy
-sudo sh -c 'rm -f /var/log/caddy/xloc-*.log* && truncate -s 0 /var/log/caddy/xloc.log'
-```
-
-The last two lines are this release's Caddyfile, which masks client addresses in Caddy's logs, and the removal of the logs written before it, which hold full addresses. Older Caddy error entries in the journal age out under journald's own limits.
-
-The second line is there because the backup's `OnSuccess=` only queues `x-loc-vacuum.service`, so the first line can return while the old `vacuum.ts` is still about to stop the service and swap the file. Both units are `Type=oneshot`, so starting the queued unit joins its start job and returns when it exits; if it already ran, it runs again and finds the measurement it refreshed, so it does nothing.
-
-After the hand pull `update.ts` finds nothing to pull, so it cannot see a changed `package.json`: it reinstalls only when the native module fails to load, and the conversion's `/healthz` has already shown that it loads. If `git pull` listed `server/package.json` or `server/package-lock.json`, run `cd /opt/x-loc-cache/server && sudo env PATH=/usr/bin:/bin /usr/bin/npm install --omit=dev` before `vacuum.ts`, under the Node that `ExecStart` names.
-
-A conversion that fails after stopping the service leaves the original in place and the service stopped, because the pulled code refuses the old layout and `Restart=always` would only crash-loop it. `vacuum.ts` prints the way back, which serves the original on the code from before the pull: `git -C /opt/x-loc-cache reset --hard ORIG_HEAD && systemctl start x-loc-cache`. When the converted file is swapped in and `/healthz` fails, it prints the same reset after the commands that put the original back. `ORIG_HEAD` moves on every `git pull`, a no-op one included, so after a second pull take the old commit from `git reflog`.
-
-On a copy of production (321 MB, 1.65M profiles, 2.1M votes, 2026-11-09) the conversion took 3.9 s and the checks 1.9 s on a laptop, and the file came to 139.6 MB with no vote mismatched. Code from before the change still starts on a converted file: its schema adds an empty `profiles` table, `/healthz` stays green, and it writes text votes into the columns that hold label ids. `vacuum.ts` refuses that file before stopping anything, because converting it again would turn each label id into a label. So rolling the code back past this change means putting back the kept `x-loc-cache.db.replaced-<stamp>` (or an archive from before) too, before the old code starts. An archive from before the change restores the old layout, which this version will not start on: run `vacuum.ts -y` after such a restore.
 
 ### Alerting
 
@@ -1485,28 +1459,6 @@ docker run --rm -v x-loc-data:/data x-loc-cache:latest sh -c '
 docker compose start
 curl -s localhost:8787/healthz
 ```
-
-**Converting to the votes-only layout** (see [the systemd version](#converting-to-the-votes-only-layout-2026-11)) is the same recipe with the conversion where the `VACUUM INTO` was. Build the new image first and do not start it: it refuses the old file.
-
-```bash
-git pull && docker compose build
-docker compose stop
-docker run --rm -v x-loc-data:/data x-loc-cache:latest sh -c '
-  set -e
-  rm -f /data/convert.tmp.db /data/vacuum.tmp.db
-  sqlite3 /data/x-loc-cache.db "PRAGMA integrity_check; SELECT COUNT(DISTINCT username), COUNT(*) FROM location_votes;"
-  sqlite3 -bail /data/convert.tmp.db ".read /app/schema.sql" "ATTACH '\''/data/x-loc-cache.db'\'' AS live;" "BEGIN;" ".read /app/deploy/votes-only.sql" "COMMIT;"
-  sqlite3 /data/convert.tmp.db "VACUUM INTO '\''/data/vacuum.tmp.db'\''"
-  rm /data/convert.tmp.db
-  sqlite3 /data/vacuum.tmp.db "PRAGMA integrity_check; SELECT COUNT(DISTINCT username), COUNT(*) FROM location_votes;"
-  mv /data/x-loc-cache.db /data/x-loc-cache.db.replaced
-  rm -f /data/x-loc-cache.db-wal /data/x-loc-cache.db-shm
-  mv /data/vacuum.tmp.db /data/x-loc-cache.db' &&
-docker compose up -d
-curl -s localhost:8787/healthz
-```
-
-Compare the two count lines before trusting the result: they must be equal. The `&&` keeps the new image stopped when the conversion fails, because it refuses the old file. Until the last two `mv`s the old file is still in place, so the old image serves it again after `git reset --hard ORIG_HEAD && docker compose build && docker compose up -d`, and the `rm -f` at the top lets the recipe run again from the start.
 
 The `-wal`/`-shm` warning above applies here in full: they describe the file
 being replaced. Check the integrity of the live database **before** rebuilding

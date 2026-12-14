@@ -5,7 +5,7 @@
 
 import Database from 'better-sqlite3'
 import fc from 'fast-check'
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -366,7 +366,8 @@ describe('sqlite backend - vote cap', () => {
   })
 
   it('brings a username already over the cap down at its next contribution', async () => {
-    // Converting a database does not trim rows; the next vote on the name does.
+    // Names over the cap from before it was hard keep their votes until retention
+    // (about 2027-01); the next vote on the name trims them.
     const seed = db.raw.prepare(
       'INSERT INTO location_votes (username, client_id, seen_at) VALUES (?, ?, ?)',
     )
@@ -525,7 +526,7 @@ describe('sqlite backend - one vote per network', () => {
   })
 
   it('never merges votes whose network is unknown', async () => {
-    // Votes from before the column, inserted as a conversion leaves them.
+    // Votes from before the column have no network.
     const legacy = db.raw.prepare(
       'INSERT INTO location_votes (username, client_id, seen_at) VALUES (?, ?, ?)',
     )
@@ -1191,46 +1192,6 @@ describe('sqlite backend - table layout', () => {
       )
       .all()
     expect(layouts).toEqual([{ name: 'location_votes', wr: 1 }])
-  })
-
-  it('refuses a file in the layout from before votes-only, and leaves it as it was', () => {
-    // Served by this code, its profiles would all read as "no location" while
-    // /healthz stayed green, so update.ts would never roll back.
-    const dir = mkdtempSync(join(tmpdir(), 'xloc-old-'))
-    const path = join(dir, 'old.db')
-    const old = new Database(path)
-    old.exec(`CREATE TABLE profiles (
-        username TEXT PRIMARY KEY, location TEXT, source TEXT,
-        location_accurate INTEGER NOT NULL DEFAULT 1,
-        location_confidence INTEGER NOT NULL DEFAULT 0,
-        updated_at INTEGER NOT NULL DEFAULT 0
-      ) WITHOUT ROWID;
-      CREATE TABLE location_votes (
-        username TEXT NOT NULL, client_id TEXT NOT NULL, location TEXT, source TEXT,
-        location_accurate INTEGER NOT NULL DEFAULT 1, seen_at INTEGER NOT NULL DEFAULT 0,
-        PRIMARY KEY (username, client_id)
-      ) WITHOUT ROWID;
-      INSERT INTO profiles (username, location) VALUES ('jack', 'Japan');
-      INSERT INTO location_votes (username, client_id, location) VALUES ('jack', 'c1', 'Japan');`)
-    old.close()
-    const before = readFileSync(path)
-    try {
-      expect(() => openDatabase({ path, cacheMb: 8, mmapMb: 0 })).toThrow(
-        /deploy\/vacuum\.ts/,
-      )
-      expect(readFileSync(path).equals(before)).toBe(true)
-      const after = new Database(path, { readonly: true })
-      const tables = after
-        .prepare(
-          "SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name",
-        )
-        .pluck()
-        .all()
-      after.close()
-      expect(tables).toEqual(['location_votes', 'profiles'])
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
   })
 })
 

@@ -36,19 +36,12 @@ import Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { isOutOfSpace } from './alert.ts'
 import { autoVacuumPct, rootRefusal } from './backup.ts'
-import {
-  OLD_VOTES,
-  createOldLayoutDatabase,
-  readVotes,
-} from './fixtures/old-layout.ts'
 
 const DEPLOY = import.meta.dirname
 const SERVER = join(DEPLOY, '..')
 const BACKUP = join(DEPLOY, 'backup.ts')
 const RESTORE = join(DEPLOY, 'restore.ts')
 const VACUUM = join(DEPLOY, 'vacuum.ts')
-// The checkout these scripts run from; git pull leaves its old commit at ORIG_HEAD.
-const CODE_ROLLBACK = `git -C ${join(SERVER, '..')} reset --hard ORIG_HEAD`
 
 function available(cmd: string): boolean {
   return spawnSync('sh', ['-c', `command -v ${cmd}`]).status === 0
@@ -1137,86 +1130,10 @@ exec ${realSqlite3()} "$@"`,
     db.close()
   })
 
-  function tablesOf(file: string): string[] {
-    const db = new Database(file, { readonly: true })
-    const rows = db
-      .prepare(
-        "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
-      )
-      .all() as { name: string }[]
-    db.close()
-    return rows.map((r) => r.name)
-  }
-
-  function rebuildLeftovers(): string[] {
-    return readdirSync(dir).filter((f) => /^(vacuum|convert)-/.test(f))
-  }
-
-  it('converts a file from before votes-only, keeping every vote and the original', () => {
-    // The server refuses to open that layout, so this is the only way across.
-    createOldLayoutDatabase(dbPath)
-    const r = run(VACUUM, ['-y'], vacuumStubs(join(dir, 'systemctl.log')))
-    expect(r.stderr).toBe('')
-    expect(r.status).toBe(0)
-    expect(r.stdout).toContain('converted to the votes-only layout')
-    expect(r.stdout).toContain('healthz ok')
-
-    expect(tablesOf(dbPath)).toEqual(['labels', 'location_votes'])
-    expect(readVotes(dbPath)).toEqual(OLD_VOTES)
-    expect(rebuildLeftovers()).toEqual([])
-
-    // The rollback the script prints puts back the old layout, every row.
-    const original = r.stdout.match(/kept as (\S+)/)![1]!
-    expect(tablesOf(original)).toEqual(['location_votes', 'profiles'])
-    expect(readVotes(original)).toEqual(OLD_VOTES)
-  })
-
-  it('rebuilds a converted file plainly the next time', () => {
-    createOldLayoutDatabase(dbPath)
-    const log = join(dir, 'systemctl.log')
-    expect(run(VACUUM, ['-y'], vacuumStubs(log)).status).toBe(0)
-
-    const again = run(VACUUM, ['-y'], vacuumStubs(log))
-    expect(again.stderr).toBe('')
-    expect(again.status).toBe(0)
-    expect(again.stdout).toContain('compacted')
-    expect(again.stdout).not.toContain('converted')
-    expect(readVotes(dbPath)).toEqual(OLD_VOTES)
-  })
-
-  it('keeps the original when a converted vote does not read back as it was', () => {
-    // Counts and integrity_check both pass a vote whose label id points at the
-    // wrong string; only reading every vote back catches it.
-    createOldLayoutDatabase(dbPath)
-    const log = join(dir, 'systemctl.log')
-    const r = run(
-      VACUUM,
-      ['-y'],
-      vacuumStubs(log, {
-        sqlite3: `
-case "$*" in
-  *"FROM live.location_votes o"*) echo 1; exit 0 ;;
-esac
-exec ${realSqlite3()} "$@"`,
-      }),
-    )
-
-    expect(r.status).toBe(1)
-    expect(r.stderr).toContain('failed the content check')
-    expect(replaced()).toEqual([])
-    expect(rebuildLeftovers()).toEqual([])
-    expect(tablesOf(dbPath)).toEqual(['location_votes', 'profiles'])
-    expect(readVotes(dbPath)).toEqual(OLD_VOTES)
-    // The checked-out code refuses the old layout, so a restart only
-    // crash-loops: it stays down and names the code rollback instead.
-    expect(readFileSync(log, 'utf8')).not.toContain('systemctl start')
-    expect(r.stderr).toContain(CODE_ROLLBACK)
-  })
-
-  it('names the code rollback with the original when the converted file does not serve', () => {
-    // Putting the old-layout original back under the pulled code crash-loops
-    // the same way, so the rollback it prints has to take the code back too.
-    createOldLayoutDatabase(dbPath)
+  it('prints how to put the original back when the rebuilt file does not serve', () => {
+    // It verified before the swap, so it leaves the rebuilt file in place and
+    // names the kept original, clearing the -wal that belongs to the new one.
+    seed(dbPath, 100)
     const r = run(
       VACUUM,
       ['-y'],
@@ -1224,38 +1141,12 @@ exec ${realSqlite3()} "$@"`,
     )
 
     expect(r.status).toBe(1)
-    expect(tablesOf(dbPath)).toEqual(['labels', 'location_votes'])
-    expect(r.stderr).toContain(`${dbPath}.replaced-`)
-    expect(r.stderr).toContain(CODE_ROLLBACK)
-  })
-
-  it('refuses a converted file that the code from before votes-only wrote to again', () => {
-    // A rollback past votes-only that kept the converted file: the old schema
-    // adds an empty profiles table, and the old code writes text votes.
-    createOldLayoutDatabase(dbPath)
-    expect(
-      run(VACUUM, ['-y'], vacuumStubs(join(dir, 'first.log'))).status,
-    ).toBe(0)
-    const db = new Database(dbPath)
-    db.exec(
-      readFileSync(
-        join(DEPLOY, 'fixtures/schema-before-votes-only.sql'),
-        'utf8',
-      ),
+    expect(r.stderr).toContain('healthz FAILED')
+    const original = replaced().find((f) => f.startsWith('x-loc-cache.db.'))
+    expect(original).toBeDefined()
+    expect(r.stderr).toContain(
+      `rm -f ${dbPath}-wal ${dbPath}-shm && mv ${join(dir, original!)} ${dbPath} && systemctl start x-loc-cache`,
     )
-    db.prepare(
-      "INSERT INTO location_votes (username, client_id, location, source, location_accurate, seen_at) VALUES ('erin', 'c9', 'Chile', 'web', 1, 1)",
-    ).run()
-    db.close()
-    const mixed = readFileSync(dbPath)
-
-    const log = join(dir, 'second.log')
-    const r = run(VACUUM, ['-y'], vacuumStubs(log))
-
-    expect(r.status).toBe(1)
-    expect(existsSync(log)).toBe(false) // the service was never stopped
-    expect(readFileSync(dbPath)).toEqual(mixed)
-    expect(replaced()).toHaveLength(1) // the first conversion's original only
   })
 
   it('refuses to compact a corrupt database, without stopping the service', () => {
@@ -1566,34 +1457,6 @@ exec ${realMv} "$@"`,
     // It verified before the swap; rolling it back would hide which half broke.
     expect(existsSync(dbPath)).toBe(true)
     expect(readdirSync(dir).some((f) => f.includes('.replaced-'))).toBe(true)
-  }, 30_000)
-
-  it('names the conversion when an archive from before votes-only will not serve', () => {
-    // The server refuses that layout at boot, so the restore's healthz fails
-    // with a working archive; the operator is owed the way forward.
-    seed(dbPath, 10)
-    const old = join(dir, 'old.db')
-    createOldLayoutDatabase(old)
-    const archive = join(dir, 'x-loc-cache-20261101-000000.db.gz')
-    spawnSync('sh', ['-c', `gzip -c '${old}' > '${archive}'`])
-    const log = join(dir, 'systemctl.log')
-
-    const r = run(
-      RESTORE,
-      [archive],
-      stubs({
-        id: 'echo 0',
-        systemctl: `echo "systemctl $*" >> '${log}'`,
-        chown: `echo "chown $*" >> '${log}'`,
-        curl: 'exit 7', // the server refused to boot
-        sudo: 'shift 2; exec "$@"',
-      }),
-    )
-
-    expect(r.status).toBe(1)
-    expect(r.stderr).toContain('healthz FAILED')
-    expect(r.stderr).toContain('predates the votes-only layout')
-    expect(r.stderr).toContain(join(DEPLOY, 'vacuum.ts'))
   }, 30_000)
 
   it('restores the snapshot, discarding a stale WAL rather than replaying it', () => {

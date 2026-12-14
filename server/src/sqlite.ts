@@ -148,29 +148,10 @@ export class SqliteDb implements Db {
   }
 }
 
-/** Started on a file from before the votes-only layout, this code would write
- *  label ids into its text columns and serve every old profile as having no
- *  location, with /healthz green. Failing to start makes update.ts roll back. */
-function refuseProfilesLayout(db: Database.Database, path: string): void {
-  const isOldLayout =
-    db
-      .prepare(
-        "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'profiles'",
-      )
-      .get() !== undefined
-  if (!isOldLayout) return
-  db.close()
-  throw new Error(
-    `${path} is in the layout from before votes-only (it has a profiles table); convert it with deploy/vacuum.ts before starting this version`,
-  )
-}
-
 /** Open (creating if absent) and apply schema.sql, which is idempotent - there
  *  is no separate migration step to forget on a fresh box. */
 export function openDatabase(config: SqliteConfig): SqliteDb {
   const db = new Database(config.path)
-  // Before any pragma or schema write, so a refused file is left as it was.
-  refuseProfilesLayout(db, config.path)
 
   // WAL + synchronous=NORMAL: reads proceed during a write, at the cost of the
   // last few contributions on a crash. See CLAUDE.md.

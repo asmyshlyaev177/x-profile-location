@@ -571,19 +571,8 @@ var SqliteDb = class {
     this.#db.close();
   }
 };
-function refuseProfilesLayout(db2, path) {
-  const isOldLayout = db2.prepare(
-    "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'profiles'"
-  ).get() !== void 0;
-  if (!isOldLayout) return;
-  db2.close();
-  throw new Error(
-    `${path} is in the layout from before votes-only (it has a profiles table); convert it with deploy/vacuum.ts before starting this version`
-  );
-}
 function openDatabase(config2) {
   const db2 = new Database(config2.path);
-  refuseProfilesLayout(db2, config2.path);
   db2.pragma("journal_mode = WAL");
   db2.pragma("synchronous = NORMAL");
   db2.pragma(`busy_timeout = ${DEFAULT_SQLITE_CONFIG.busyTimeoutMs}`);

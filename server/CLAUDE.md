@@ -59,8 +59,7 @@ rotate its id.
 - `labels` holds each location and source string once and a vote holds its id. It is a rowid table, because `id INTEGER PRIMARY KEY` is the rowid and the id is what votes store.
 - `profiles` is gone: 86% of profiles had exactly one vote, so its row repeated that vote. Measured 2026-11-09 on a production copy (1.65M profiles, 2.1M votes): 285.9 MB → 139.6 MB, both after VACUUM (the live file was 321.5 MB), dropping `profiles` and storing labels by id.
 - `client_id` stays TEXT and timestamps stay in ms: seconds saved ~3% of the file, not worth a unit split.
-- A table rebuild never runs at boot: `update.ts` rolls back when `/healthz` is slow, and code from before a layout change cannot read the new tables correctly. A boot rebuild that committed late left that code running with retention failing every day (reproduced in review, 2026-10-05). `deploy/vacuum.ts` converts a file offline.
-- `openDatabase()` refuses a file that still has a `profiles` table, before touching it. Started on one, this code would fail every contribution (the old `location_votes` has no `net` column) and serve every profile as "no location" with `/healthz` green, so `update.ts` would not roll back; failing to start makes it roll back.
+- A table rebuild never runs at boot: `update.ts` rolls back when `/healthz` is slow, and code from before a layout change cannot read the new tables correctly. A boot rebuild that committed late left that code running with retention failing every day (reproduced in review, 2026-10-05). The 2026-11 conversion ran offline, with `deploy/vacuum.ts` at `b9aad5d`.
 
 ## Maintenance walks username ranges (scan.ts)
 
