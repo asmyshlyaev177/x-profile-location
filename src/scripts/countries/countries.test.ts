@@ -4,6 +4,8 @@ import {
   CANONICAL_LOCATIONS,
   COUNTRY_FLAGS,
   LOCATION_ALIASES,
+  LOCATION_SEARCH_ALIASES,
+  REGION_ABBR,
   REGION_FLAGS,
   REGION_MEMBERS,
   canonicalLocation,
@@ -77,6 +79,22 @@ describe('LOCATION_ALIASES', () => {
         }
       }
     }
+  })
+})
+
+describe('LOCATION_SEARCH_ALIASES', () => {
+  it('finds every region by the abbreviation its row shows', () => {
+    for (const [region, abbr] of Object.entries(REGION_ABBR)) {
+      expect(CANONICAL_LOCATIONS, region).toContain(region)
+      expect(LOCATION_SEARCH_ALIASES[region], region).toContain(abbr)
+    }
+  })
+
+  // AUS is Australia's own code before it is Australasia's row: searching it
+  // offers both, and typing it still means the country.
+  it('leaves a code a country owns meaning that country', () => {
+    expect(LOCATION_SEARCH_ALIASES.Australia).toContain('AUS')
+    expect(canonicalLocation('AUS')).toBe('Australia')
   })
 })
 

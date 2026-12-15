@@ -2,7 +2,7 @@
  * The bio X withholds from a blocker's hover card, put back.
  *
  * Archetype:
- *   jpotisch  — blocks the reader, by mock (mockBlockedBy). X serves a stripped
+ *   jpotisch  — blocks the reader, by mock (mockRelationship). X serves a stripped
  *               hover card for a blocker: no bio, no follow button, no counts,
  *               just a "Profile Summary" button. The extension still holds the
  *               bio from the thread's own TweetDetail response, still highlights
@@ -30,7 +30,7 @@ import {
   addKeyword,
   articleBy,
   HOVER_CARD,
-  mockBlockedBy,
+  mockRelationship,
   mockLocationApis,
   navigateToTweetDetail,
   pickBioWord,
@@ -47,7 +47,7 @@ test('restores the bio X withholds when the account blocks you, and names the bl
   // Location is not what this test is about, and an unmocked lookup makes the
   // recording depend on the community cache's mood.
   await mockLocationApis(page, { account_based_in: 'United States' })
-  await mockBlockedBy(page, BLOCKER)
+  await mockRelationship(page, BLOCKER, { blocked_by: true })
   await page.goto(BLOCKER_TWEET)
   await articleBy(page, BLOCKER).waitFor({ timeout: 15_000 })
 
@@ -99,7 +99,7 @@ test('marks the keyword inside the bio it restored', async ({
   // own furniture, so a bio built inside the wrapper would be unmarkable — and
   // the card is the one place that answers "why is this post highlighted?".
   await mockLocationApis(page, { account_based_in: 'United States' })
-  await mockBlockedBy(page, BLOCKER)
+  await mockRelationship(page, BLOCKER, { blocked_by: true })
   await page.goto(BLOCKER_TWEET)
   await articleBy(page, BLOCKER).waitFor({ timeout: 15_000 })
 

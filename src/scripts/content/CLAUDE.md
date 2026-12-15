@@ -123,6 +123,8 @@ happens to a post a filter caught", and a rule that only marks never catches one
 sense); and `cellMatchFor()`, first match of any kind, for people-list rows where
 everything is marked and nothing removed.
 
+**An account the reader follows is never hidden** (`hideMatchFor`), by any rule, and so nothing is hidden for quoting or answering it; marks and ⚠️ still show. Following is the reader choosing to read them (reported 2026-12-15). X says so in `relationship_perspectives.following` on timeline User nodes only, so the sighting this session wins over the stored record, and a sighting that changes an account already judged re-judges the posts by, quoting or answering it (`rejudgePostsOf`), not the whole page.
+
 **A lookup the reader started by hand never collapses on the spot.** `processCard` passes
 `hideNow: false` to `applyFiltersForUser`, and the swipe applies no filters at all - a
 hover card opens _at_ a post, and taking that post away is not an answer to the question it
@@ -190,12 +192,17 @@ the swap was 12px of post height appearing and disappearing
 
 `LINKED_POSTS_KEY` (`none` / `quotes` / `replies` / `both`, default `none`) lets a post go with the one it quotes or answers. It acts only through `hideMode`: collapsed or hidden exactly as a filtered post is, nothing at all while that is `off`. The popup greys the select out then.
 
-- One verdict per post, `postHideReason()`: the author's own first, then the quoted account, then the one answered. A post whose author is filtered is never blamed on its quote.
-- The quote card still collapses on its own whatever this says, so "Show" on a post taken for its quote opens the post and leaves the quote folded.
-- A post revealed from a linked collapse gets **no** exception button: the account caught is the other one, and the reader has seen nothing of theirs to judge.
-- **What a post answers comes from X's responses, not the DOM.** "Replying to @x" appears only in the feed, in the reader's language, and never inside a thread. `page-script` reads `legacy.in_reply_to_screen_name` / `in_reply_to_status_id_str` off every Tweet node (`extract-replies.ts`) and sends them with the users in `x-loc-timeline-data`; the post is matched by the id in its timestamp permalink (`tweetIdOf`). Measured 2026-12-14 over the two TweetDetail responses in `e2e/recordings/location__tweet-detail_-inline*.har`: 79 Tweet nodes, 70 replies, every one carrying both fields and none only one.
-- Replies are also read from the Following tab, search, a profile's replies and lists, which prefetch never covered, so those responses send links and no users: reading them must not start spending the lookup budget there.
-- The links can land after X has drawn the post, since the page script parses its own copy of the response; `hideRepliesLinked()` judges those posts again.
+- One verdict per post, `postHideReason()`: the author's own first, then the quoted account, then each post up the thread it answers. A post whose author is filtered is never blamed on its quote.
+- **A reply goes whenever the post it answers would**, for whatever that post is taken: its author, its quote under `quotes`/`both`, or a post further up. A clean account quoting a filtered post folded while the reply to it from an account the reader follows stayed, under a post that was gone (reported 2026-12-15). `answeredPosts()` walks the links up to the page's own post.
+- The quote card still collapses on its own whatever this says. "Show" on a post taken for its link also presses the linked post's own "Show": the quote, or the post it answers when that is on the page. "Show" on any post also presses it on the replies collapsed only for answering it. The feed draws a post and a reply to it as one conversation, and the reader asked to read it.
+- Every post the cascade reaches opens on the spot. Measured 2026-12-15 on the recorded seven-post thread in a 360px window, six posts opened above and below the click: the clicked post and the scroll ended in the same place whether they opened in one frame or one per frame. Parking them with `whenSafeToResize` was tried and dropped: it bought nothing there.
+- A post opened with "Show" counts as the reader's own, like the post a status page is about: the thread walk stops at it, so replies X draws after the click stay open.
+- A collapsed post is judged again until the reader opens it. A reply collapsed at birth for the post it answers, whose verdict was known first, would otherwise keep naming that post after its own author turned out filtered, and open along with it.
+- So the exception button lands on the linked post, whose author is the one caught, and never on the post that only linked to them.
+- **What a post answers comes from X's responses, not the DOM.** "Replying to @x" appears only in the feed, in the reader's language, and never inside a thread. `page-script` reads `legacy.in_reply_to_screen_name` / `in_reply_to_status_id_str` and the quoted post's author off every Tweet node (`extract-post-links.ts`) and sends them with the users in `x-loc-timeline-data`; the post is matched by the id in its timestamp permalink (`tweetIdOf`). Measured 2026-12-14 over the two TweetDetail responses in `e2e/recordings/location__tweet-detail_-inline*.har`: 79 Tweet nodes, 70 replies, every one carrying both fields and none only one. Across all recordings on 2026-12-15, 73 of 73 quoting Tweet nodes carried the quoted author's User node (`node --experimental-strip-types` over `extractPostLinks`).
+- Replies are also read from the Following tab, search, a profile's replies and lists, which prefetch never covered. Their users are sent with `priority: null`: kept for what they say (`following`, a bio), never asked about or queued.
+- **The account a reply answers is asked about only while replies are filtered** (`askAboutAnsweredAccounts`): community cache first, then a low-priority lookup. X sends a reply with the handle it answers and, unless it also draws that post, no User node for it, so nothing else ever asks. Without that the quote of a filtered account folded and the reply to one did not (reported 2026-12-15).
+- The links can land after X has drawn the post, since the page script parses its own copy of the response; `hideRepliesLinked()` judges again the replies on screen whose thread a new link touches (`isThreadAmong`).
 - **A reply to the post a status page is about is never taken.** The reader opened it on purpose, the same reasoning as the primary post never collapsing, and otherwise opening a filtered post's page would fold every reply on it. Replies further down the thread answer someone else and are judged as usual.
 
 ## Which place a location rule judges
@@ -234,7 +241,7 @@ X's `c.scrollBy`); rows at 71 and below moved nothing. `FOLD_MARGIN_PX` is **56*
 header plus two pixels for a fractional top landing on its edge. **A boxless target is
 applied on the spot**: a silently hidden post is `display: none`, so its rect is all zeros,
 and under a margin `top < margin` would park it on an observer that can never report a box,
-leaving it hidden after the mode change back. **X re-anchors on scroll**, and a resize in
+leaving it hidden after the mode change back. **With the page at its top the guard steps aside**: nothing sits above the viewport for X to compensate for, and the thread's first post sits at 53px under the header with no higher scroll to free it, so it was parked for good. Measured 2026-12-15 on a recorded thread: opened at `scrollY` 0, the post did not move (`e2e/linked-posts.test.ts`). **X re-anchors on scroll**, and a resize in
 the same breath as one is not compensated for at all - which is why `hide-blocked.test.ts`
 waits after placing a row under the header: without that wait the jump does not happen and
 the test proves nothing (0px twice with the guard removed, 83px twice with it).

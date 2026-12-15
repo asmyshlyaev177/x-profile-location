@@ -157,6 +157,15 @@ describe('parseAccountFacts', () => {
     }
   })
 
+  it('reads following from relationship_perspectives', () => {
+    const following = (value: unknown) =>
+      parseAccountFacts({ relationship_perspectives: { following: value } })
+        .following
+    expect(following(true)).toBe(true)
+    expect(following(false)).toBe(false)
+    expect(parseAccountFacts({}).following).toBeNull()
+  })
+
   it('reads blocked_by from relationship_perspectives', () => {
     expect(
       parseAccountFacts({ relationship_perspectives: { blocked_by: true } })

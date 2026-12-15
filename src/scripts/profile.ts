@@ -27,6 +27,8 @@ export interface AccountFacts {
   isProtected: boolean | null
   /** Timeline nodes only - AboutAccountQuery carries no relationship at all. */
   blockedBy: boolean | null
+  /** Whether the reader follows the account. Timeline nodes only, as above. */
+  following: boolean | null
 }
 
 export const EMPTY_FACTS: AccountFacts = {
@@ -39,6 +41,7 @@ export const EMPTY_FACTS: AccountFacts = {
   identityVerified: null,
   isProtected: null,
   blockedBy: null,
+  following: null,
 }
 
 const MONTHS: Record<string, number> = {
@@ -150,6 +153,7 @@ export function parseAccountFacts(node: unknown): AccountFacts {
     identityVerified: boolFrom(verificationInfo?.is_identity_verified),
     isProtected: boolFrom(privacy?.protected),
     blockedBy: boolFrom(perspectives?.blocked_by),
+    following: boolFrom(perspectives?.following),
   }
 }
 

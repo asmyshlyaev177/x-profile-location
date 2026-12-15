@@ -469,6 +469,16 @@ export const LOCATION_ALIASES: Record<string, string[]> = {
   'French Polynesia': ['Tahiti'],
 }
 
+// A region's row shows only its abbreviation, so the picker finds it by that too.
+// Search only: AUS and EEUR are each shown for two places, and an alias names one.
+export const LOCATION_SEARCH_ALIASES: Record<string, string[]> = {
+  ...LOCATION_ALIASES,
+}
+for (const [region, abbr] of Object.entries(REGION_ABBR)) {
+  const own = LOCATION_SEARCH_ALIASES[region] ?? []
+  if (!own.includes(abbr)) LOCATION_SEARCH_ALIASES[region] = [...own, abbr]
+}
+
 // Canonical names are seeded first so aliases win the tie: 'Czech Republic' is a
 // flag key in its own right and must still resolve to 'Czechia'.
 const CANONICAL_BY_NAME = new Map<string, string>()

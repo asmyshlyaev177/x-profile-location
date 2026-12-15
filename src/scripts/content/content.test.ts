@@ -3396,6 +3396,7 @@ describe('hide tweets by blocked location', () => {
     })
 
     const article = makeTweetArticle('scrolledpasthide')
+    scrollPageTo(1200)
     let top = -400 // top edge above the viewport - collapsing here moves the scroll
     vi.spyOn(article, 'getBoundingClientRect').mockImplementation(
       () => ({ top }) as unknown as DOMRect,
@@ -3425,6 +3426,27 @@ describe('hide tweets by blocked location', () => {
     expect(observed).not.toContain(article)
     delete (globalThis as unknown as Record<string, unknown>)
       .IntersectionObserver
+    scrollPageTo(0)
+  })
+
+  // With the page at its top the first post sits under X's header for good, so
+  // waiting for its top edge to clear the header waited forever (2026-12-15).
+  it('resizes the first post at once with the page at its top, under the header or not', async () => {
+    vi.mocked(getCached).mockResolvedValue({
+      location: 'India',
+      locationAccurate: true,
+      source: 'web',
+      bio: null,
+    })
+    const article = makeTweetArticle('firstpost')
+    vi.spyOn(article, 'getBoundingClientRect').mockImplementation(
+      () => ({ top: 53, width: 600, height: 300 }) as unknown as DOMRect,
+    )
+    scrollPageTo(0)
+    document.body.appendChild(article)
+    await flushAsync()
+
+    expect(article.getAttribute('data-x-loc-hidden')).toBe('collapse')
   })
 
   it('collapses a re-rendered post from the remembered verdict, with no cache read', async () => {
@@ -4763,12 +4785,53 @@ function makeReplyArticle(userName: string, tweetId: string): HTMLElement {
   return makePermalinkedArticle(makeTweetArticle(userName), userName, tweetId)
 }
 
+/** happy-dom never scrolls, so `scrollY` is whatever a test says it is. */
+function scrollPageTo(y: number) {
+  Object.defineProperty(window, 'scrollY', { value: y, configurable: true })
+}
+
 /** What page-script sends once X's response for the timeline has arrived. */
+function sendPostLinks(
+  links: Array<{
+    tweetId: string
+    answers?: { id: string; author: string }
+    quotes?: string
+  }>,
+) {
+  const detail = {
+    users: [],
+    links: links.map(({ tweetId, answers, quotes }) => ({
+      tweetId,
+      answers: answers ?? null,
+      quotes: quotes ?? null,
+    })),
+  }
+  window.dispatchEvent(new CustomEvent('x-loc-timeline-data', { detail }))
+}
+
+/** A timeline sighting of `userName`, saying whether the reader follows it.
+ *  `priority: null` is a timeline nothing is prefetched from. */
+function sendFollowing(
+  userName: string,
+  following: boolean,
+  priority?: 'high' | null,
+) {
+  const users = [
+    { userName, displayName: null, bio: null, facts: { following }, priority },
+  ]
+  window.dispatchEvent(
+    new CustomEvent('x-loc-timeline-data', { detail: { users } }),
+  )
+}
+
 function sendReplyLinks(
   replies: Array<{ tweetId: string; parentId: string; parentAuthor: string }>,
 ) {
-  window.dispatchEvent(
-    new CustomEvent('x-loc-timeline-data', { detail: { users: [], replies } }),
+  sendPostLinks(
+    replies.map(({ tweetId, parentId, parentAuthor }) => ({
+      tweetId,
+      answers: { id: parentId, author: parentAuthor },
+    })),
   )
 }
 
@@ -4828,6 +4891,88 @@ describe('posts quoting or replying to a filtered one', () => {
     )
   })
 
+  // Reported on X: a clean account quoting a filtered post went, the reply to
+  // it from an account the reader follows stayed - under a gone post.
+  describe('a reply to a post that is taken itself', () => {
+    async function quotingThread() {
+      // Following them spares their own location, not what they answer.
+      sendFollowing('followed', true)
+      sendPostLinks([
+        { tweetId: '100', quotes: 'blocked' },
+        { tweetId: '200', answers: { id: '100', author: 'quoter' } },
+      ])
+      const quoting = await drawn(
+        makePermalinkedArticle(
+          makeQuoteTweetArticle('quoter', 'blocked'),
+          'quoter',
+          '100',
+        ),
+      )
+      const reply = await drawn(makeReplyArticle('followed', '200'))
+      return { quoting, reply }
+    }
+
+    it('goes with a post taken for the post it quotes', async () => {
+      pushSettings({ filterLinkedPosts: 'both' })
+      const { quoting, reply } = await quotingThread()
+
+      expect(quoting.getAttribute('data-x-loc-hidden')).toBe('collapse')
+      expect(reply.getAttribute('data-x-loc-hidden')).toBe('collapse')
+      const label = reply.querySelector(':scope > .x-loc-hidden-ph')
+      expect(label?.textContent).toContain('replies to a post from')
+      expect(label?.textContent).toContain('Japan')
+    })
+
+    it('stays while that post stays, quotes not being filtered', async () => {
+      pushSettings({ filterLinkedPosts: 'replies' })
+      const { quoting, reply } = await quotingThread()
+
+      expect(quoting.hasAttribute('data-x-loc-hidden')).toBe(false)
+      expect(reply.hasAttribute('data-x-loc-hidden')).toBe(false)
+    })
+
+    it('opens with the post it answers, and that post with its quote', async () => {
+      pushSettings({ filterLinkedPosts: 'both' })
+      const { quoting, reply } = await quotingThread()
+
+      pressShow(quoting)
+      await flushAsync()
+
+      expect(quoting.hasAttribute('data-x-loc-hidden')).toBe(false)
+      const quote = quoting.querySelector('div[role="link"]')!
+      expect(quote.hasAttribute('data-x-loc-quote-hidden')).toBe(false)
+      expect(reply.hasAttribute('data-x-loc-hidden')).toBe(false)
+    })
+
+    it('goes with a post taken for the post it answers, up the thread', async () => {
+      pushSettings({ filterLinkedPosts: 'replies' })
+      sendReplyLinks([
+        { tweetId: '200', parentId: '100', parentAuthor: 'blocked' },
+        { tweetId: '300', parentId: '200', parentAuthor: 'middle' },
+      ])
+      const middle = await drawn(makeReplyArticle('middle', '200'))
+      const below = await drawn(makeReplyArticle('below', '300'))
+
+      expect(middle.getAttribute('data-x-loc-hidden')).toBe('collapse')
+      expect(below.getAttribute('data-x-loc-hidden')).toBe('collapse')
+    })
+
+    // X can send the post a reply answers in a later response than the reply.
+    it('goes once X describes the post it answers', async () => {
+      pushSettings({ filterLinkedPosts: 'both' })
+      sendPostLinks([
+        { tweetId: '200', answers: { id: '100', author: 'quoter' } },
+      ])
+      const reply = await drawn(makeReplyArticle('followed', '200'))
+      expect(reply.hasAttribute('data-x-loc-hidden')).toBe(false)
+
+      sendPostLinks([{ tweetId: '100', quotes: 'blocked' }])
+      await flushAsync()
+
+      expect(reply.getAttribute('data-x-loc-hidden')).toBe('collapse')
+    })
+  })
+
   it('leaves replies to a clean account alone', async () => {
     pushSettings({ filterLinkedPosts: 'both' })
     sendReplyLinks([{ tweetId: '200', parentId: '100', parentAuthor: 'clean' }])
@@ -4866,6 +5011,38 @@ describe('posts quoting or replying to a filtered one', () => {
     expect(toPrimary.hasAttribute('data-x-loc-hidden')).toBe(false)
     // A reply further down the thread answers someone else's post, not the page's.
     expect(deeper.getAttribute('data-x-loc-hidden')).toBe('collapse')
+  })
+
+  it('stops walking up a thread at the post a status page is about', async () => {
+    history.pushState({}, '', '/blocked/status/100')
+    pushSettings({ filterLinkedPosts: 'replies' })
+    sendReplyLinks([
+      { tweetId: '200', parentId: '100', parentAuthor: 'blocked' },
+      { tweetId: '300', parentId: '200', parentAuthor: 'replier' },
+    ])
+    await drawn(makeReplyArticle('replier', '200'))
+    const below = await drawn(makeReplyArticle('other', '300'))
+
+    expect(below.hasAttribute('data-x-loc-hidden')).toBe(false)
+  })
+
+  // Show on a post is the reader choosing to read that conversation, replies
+  // X draws after the click included.
+  it('leaves a reply drawn after the reader opened the post it answers', async () => {
+    pushSettings({ filterLinkedPosts: 'replies' })
+    sendReplyLinks([
+      { tweetId: '200', parentId: '100', parentAuthor: 'blocked' },
+      { tweetId: '300', parentId: '200', parentAuthor: 'replier' },
+    ])
+    const parent = await drawn(makeReplyArticle('blocked', '100'))
+    pressShow(parent)
+    await flushAsync()
+
+    const reply = await drawn(makeReplyArticle('replier', '200'))
+    const deeper = await drawn(makeReplyArticle('other', '300'))
+
+    expect(reply.hasAttribute('data-x-loc-hidden')).toBe(false)
+    expect(deeper.hasAttribute('data-x-loc-hidden')).toBe(false)
   })
 
   it("names the author's own filter over the post it links to", async () => {
@@ -4917,26 +5094,259 @@ describe('posts quoting or replying to a filtered one', () => {
     await flushAsync()
     expect(quoting.hasAttribute('data-x-loc-hidden')).toBe(false)
     expect(reply.hasAttribute('data-x-loc-hidden')).toBe(false)
+    // Found on X: the post's label stayed on screen and the quote lost its own,
+    // because unfolding the post removed the first placeholder inside it.
+    expect(quoting.querySelector(':scope > .x-loc-hidden-ph')).toBeNull()
+    const quote = quoting.querySelector('div[role="link"]')!
+    expect(quote.getAttribute('data-x-loc-quote-hidden')).toBe('collapse')
+    expect(quote.querySelector(':scope > .x-loc-hidden-ph')).not.toBeNull()
+
+    pushSettings({ filterLinkedPosts: 'quotes' })
+    await flushAsync()
+    expect(quoting.querySelectorAll('.x-loc-hidden-ph')).toHaveLength(2)
   })
 
-  // The quote's author is the one caught, and the reader has not seen their
-  // post yet; the author of this one was never filtered, so there is no one to spare.
-  it('offers no exception button on a post revealed from a linked collapse', async () => {
-    pushSettings({ filterLinkedPosts: 'quotes' })
-    const article = await drawn(makeQuoteTweetArticle('outer', 'blocked'))
-
-    article
+  function pressShow(target: Element): void {
+    target
       .querySelector<HTMLElement>(
         ':scope > .x-loc-hidden-ph .x-loc-hidden-show',
       )!
       .click()
+  }
+
+  // The reader asked to see what the post is about, and the quote is half of it.
+  it('opens the quote along with a post taken for it', async () => {
+    pushSettings({ filterLinkedPosts: 'quotes' })
+    const article = await drawn(makeQuoteTweetArticle('outer', 'blocked'))
+
+    pressShow(article)
     await flushAsync()
 
     expect(article.hasAttribute('data-x-loc-hidden')).toBe(false)
-    expect(article.querySelector('.x-loc-exc-btn')).toBeNull()
-    // The quote stays behind its own placeholder: "Show" was for the post.
+    const quote = article.querySelector('div[role="link"]')!
+    expect(quote.hasAttribute('data-x-loc-quote-hidden')).toBe(false)
+    expect(article.querySelector('.x-loc-hidden-ph')).toBeNull()
+    // The quote's own Show was pressed: its author, the one caught, is now on
+    // screen to be spared. The host's author was never filtered.
+    expect(quote.querySelector('.x-loc-exc-btn')).not.toBeNull()
+    expect(article.querySelectorAll('.x-loc-exc-btn')).toHaveLength(1)
+  })
+
+  it('leaves the quote folded when its host was opened for its own author', async () => {
+    pushSettings({ filterLinkedPosts: 'quotes' })
+    vi.mocked(getCached).mockImplementation(async (name: string) =>
+      ['blocked', 'outer'].includes(name.toLowerCase()) ? JAPAN : CANADA,
+    )
+    const article = await drawn(makeQuoteTweetArticle('outer', 'blocked'))
+
+    pressShow(article)
+    await flushAsync()
+
     const quote = article.querySelector('div[role="link"]')!
     expect(quote.getAttribute('data-x-loc-quote-hidden')).toBe('collapse')
+  })
+
+  it('opens the post a reply answers along with the reply', async () => {
+    pushSettings({ filterLinkedPosts: 'replies' })
+    sendReplyLinks([
+      { tweetId: '200', parentId: '100', parentAuthor: 'blocked' },
+    ])
+    const parent = await drawn(makeReplyArticle('blocked', '100'))
+    const reply = await drawn(makeReplyArticle('replier', '200'))
+    expect(parent.getAttribute('data-x-loc-hidden')).toBe('collapse')
+    expect(reply.getAttribute('data-x-loc-hidden')).toBe('collapse')
+
+    pressShow(reply)
+    await flushAsync()
+
+    expect(reply.hasAttribute('data-x-loc-hidden')).toBe(false)
+    expect(parent.hasAttribute('data-x-loc-hidden')).toBe(false)
+    expect(parent.querySelector('.x-loc-hidden-ph')).toBeNull()
+  })
+
+  // The feed draws a filtered post and a reply to it as one conversation, and
+  // "Show" on either is the reader asking to read that conversation.
+  it('opens the replies taken for a post along with the post', async () => {
+    pushSettings({ filterLinkedPosts: 'both' })
+    sendReplyLinks([
+      { tweetId: '200', parentId: '100', parentAuthor: 'blocked' },
+    ])
+    const parent = await drawn(makeReplyArticle('blocked', '100'))
+    const reply = await drawn(makeReplyArticle('replier', '200'))
+
+    pressShow(parent)
+    await flushAsync()
+
+    expect(parent.hasAttribute('data-x-loc-hidden')).toBe(false)
+    expect(reply.hasAttribute('data-x-loc-hidden')).toBe(false)
+    expect(reply.querySelector('.x-loc-hidden-ph')).toBeNull()
+  })
+
+  it('leaves a reply folded that was taken for its own author', async () => {
+    pushSettings({ filterLinkedPosts: 'both' })
+    vi.mocked(getCached).mockImplementation(async (name: string) =>
+      ['blocked', 'replier'].includes(name.toLowerCase()) ? JAPAN : CANADA,
+    )
+    sendReplyLinks([
+      { tweetId: '200', parentId: '100', parentAuthor: 'blocked' },
+    ])
+    const parent = await drawn(makeReplyArticle('blocked', '100'))
+    const reply = await drawn(makeReplyArticle('replier', '200'))
+    // Collapsed at birth for the post it answers, whose verdict was already
+    // known; its author's own, found a moment later, is the one it names.
+    expect(
+      reply.querySelector(':scope > .x-loc-hidden-ph')?.textContent,
+    ).not.toContain('replies to a post from')
+
+    pressShow(parent)
+    await flushAsync()
+
+    expect(parent.hasAttribute('data-x-loc-hidden')).toBe(false)
+    expect(reply.getAttribute('data-x-loc-hidden')).toBe('collapse')
+  })
+
+  it('opens nothing else when a reply is opened with no post above it', async () => {
+    pushSettings({ filterLinkedPosts: 'replies' })
+    sendReplyLinks([
+      { tweetId: '200', parentId: '100', parentAuthor: 'blocked' },
+    ])
+    const other = await drawn(makeReplyArticle('blocked', '999'))
+    const reply = await drawn(makeReplyArticle('replier', '200'))
+
+    pressShow(reply)
+    await flushAsync()
+
+    expect(reply.hasAttribute('data-x-loc-hidden')).toBe(false)
+    expect(other.getAttribute('data-x-loc-hidden')).toBe('collapse')
+  })
+
+  // X sends a reply with the handle it answers and, unless it draws that post
+  // too, no User node for it - so nothing else ever asks where the account is.
+  describe('an answered account X sent nothing about', () => {
+    const lookupsQueued = () =>
+      vi
+        .mocked(chrome.runtime.sendMessage)
+        .mock.calls.filter(([m]) => (m as any)?.type === 'LOOKUP_ENQUEUE')
+        .flatMap(([m]) => (m as any).candidates)
+
+    let isNobodyKnown = false
+    beforeEach(() => {
+      isNobodyKnown = false
+      vi.mocked(chrome.runtime.sendMessage).mockClear()
+      vi.mocked(sharedBatchLookup).mockClear()
+      vi.mocked(getCached).mockImplementation(async (name: string) => {
+        if (name.toLowerCase() !== 'nobody') return CANADA
+        return isNobodyKnown ? JAPAN : undefined
+      })
+    })
+
+    it('collapses the reply once the community cache knows the account', async () => {
+      vi.mocked(sharedBatchLookup).mockImplementation(async (names) => {
+        if (!names.includes('nobody')) return []
+        isNobodyKnown = true
+        return [{ userName: 'nobody', data: JAPAN }]
+      })
+      pushSettings({ filterLinkedPosts: 'replies' })
+      const reply = await drawn(makeReplyArticle('replier', '200'))
+
+      sendReplyLinks([
+        { tweetId: '200', parentId: '100', parentAuthor: 'nobody' },
+      ])
+      await flushAsync()
+      await flushAsync()
+
+      expect(reply.getAttribute('data-x-loc-hidden')).toBe('collapse')
+    })
+
+    it('queues a lookup for it when the community cache does not know it', async () => {
+      pushSettings({ filterLinkedPosts: 'both' })
+      sendReplyLinks([
+        { tweetId: '200', parentId: '100', parentAuthor: 'nobody' },
+      ])
+      await flushAsync()
+
+      expect(lookupsQueued()).toContainEqual({
+        userName: 'nobody',
+        priority: 'low',
+      })
+    })
+
+    // Spent from the reader's own lookup budget, so only for a verdict in use.
+    it('asks nothing while replies are not filtered', async () => {
+      pushSettings({ filterLinkedPosts: 'quotes' })
+      sendReplyLinks([
+        { tweetId: '200', parentId: '100', parentAuthor: 'nobody' },
+      ])
+      await flushAsync()
+
+      const asked = vi.mocked(sharedBatchLookup).mock.calls.flat(2)
+      expect(asked).not.toContain('nobody')
+      expect(lookupsQueued()).toEqual([])
+    })
+
+    it('asks nothing while filtered posts are shown', async () => {
+      pushSettings({
+        filterLinkedPosts: 'replies',
+        hideBlockedLocations: 'off',
+      })
+      sendReplyLinks([
+        { tweetId: '200', parentId: '100', parentAuthor: 'nobody' },
+      ])
+      await flushAsync()
+
+      expect(vi.mocked(sharedBatchLookup).mock.calls.flat(2)).not.toContain(
+        'nobody',
+      )
+      expect(lookupsQueued()).toEqual([])
+    })
+
+    it('queues no lookup while background lookups are off', async () => {
+      pushSettings({ filterLinkedPosts: 'replies', backgroundPrefetch: false })
+      sendReplyLinks([
+        { tweetId: '200', parentId: '100', parentAuthor: 'nobody' },
+      ])
+      await flushAsync()
+
+      expect(lookupsQueued()).toEqual([])
+      pushSettings({ backgroundPrefetch: true })
+    })
+
+    it('asks about the replies on screen once filtered posts are hidden', async () => {
+      pushSettings({
+        filterLinkedPosts: 'replies',
+        hideBlockedLocations: 'off',
+      })
+      sendReplyLinks([
+        { tweetId: '200', parentId: '100', parentAuthor: 'nobody' },
+      ])
+      await drawn(makeReplyArticle('replier', '200'))
+      expect(lookupsQueued()).toEqual([])
+
+      pushSettings({ hideBlockedLocations: 'collapse' })
+      await flushAsync()
+
+      expect(lookupsQueued()).toContainEqual({
+        userName: 'nobody',
+        priority: 'low',
+      })
+    })
+
+    it('asks about the replies on screen once replies are filtered', async () => {
+      pushSettings({ filterLinkedPosts: 'none' })
+      sendReplyLinks([
+        { tweetId: '200', parentId: '100', parentAuthor: 'nobody' },
+      ])
+      await drawn(makeReplyArticle('replier', '200'))
+      expect(lookupsQueued()).toEqual([])
+
+      pushSettings({ filterLinkedPosts: 'replies' })
+      await flushAsync()
+
+      expect(lookupsQueued()).toContainEqual({
+        userName: 'nobody',
+        priority: 'low',
+      })
+    })
   })
 
   it('collapses the replies once another tab resolves the account they answer', async () => {
@@ -4977,6 +5387,101 @@ const CANADA = {
   locationAccurate: true,
   source: 'Canada App Store' as const,
 }
+
+// Reported 2026-12-15: a post from somebody the reader follows went because of
+// where they are. Following an account is the reader choosing to read it.
+describe('an account the reader follows', () => {
+  beforeEach(() => {
+    vi.mocked(getCached).mockImplementation(async (name: string) =>
+      name.toLowerCase() === 'blocked' ? JAPAN : CANADA,
+    )
+    pushSettings({
+      blockedCountries: ['Japan'],
+      hideBlockedLocations: 'collapse',
+    })
+  })
+
+  afterEach(() => {
+    pushSettings({ filterLinkedPosts: 'none', hideBlockedLocations: 'off' })
+  })
+
+  async function drawn(article: HTMLElement): Promise<HTMLElement> {
+    document.body.appendChild(article)
+    await flushAsync()
+    await flushAsync()
+    return article
+  }
+
+  it('keeps their post readable though their location is filtered', async () => {
+    sendFollowing('blocked', true)
+    const article = await drawn(makeTweetArticle('blocked'))
+
+    expect(article.hasAttribute('data-x-loc-hidden')).toBe(false)
+  })
+
+  it('keeps a post quoting them readable, quote card included', async () => {
+    pushSettings({ filterLinkedPosts: 'both' })
+    sendFollowing('blocked', true)
+    const article = await drawn(makeQuoteTweetArticle('outer', 'blocked'))
+
+    expect(article.hasAttribute('data-x-loc-hidden')).toBe(false)
+    const quote = article.querySelector('div[role="link"]')!
+    expect(quote.hasAttribute('data-x-loc-quote-hidden')).toBe(false)
+  })
+
+  it('keeps a reply to them readable', async () => {
+    pushSettings({ filterLinkedPosts: 'both' })
+    sendFollowing('blocked', true)
+    sendReplyLinks([
+      { tweetId: '200', parentId: '100', parentAuthor: 'blocked' },
+    ])
+    const reply = await drawn(makeReplyArticle('replier', '200'))
+
+    expect(reply.hasAttribute('data-x-loc-hidden')).toBe(false)
+  })
+
+  // X draws a post from the same response the page script reads, so the
+  // sighting can land after the post was already collapsed.
+  it('opens their post collapsed before X said the reader follows them', async () => {
+    const article = await drawn(makeTweetArticle('blocked'))
+    expect(article.getAttribute('data-x-loc-hidden')).toBe('collapse')
+
+    sendFollowing('blocked', true)
+    await flushAsync()
+    await flushAsync()
+
+    expect(article.hasAttribute('data-x-loc-hidden')).toBe(false)
+    expect(article.querySelector('.x-loc-hidden-ph')).toBeNull()
+  })
+
+  it('goes by a sighting from a timeline nothing is prefetched from', async () => {
+    vi.mocked(chrome.runtime.sendMessage).mockClear()
+    sendFollowing('blocked', true, null)
+    const article = await drawn(makeTweetArticle('blocked'))
+
+    expect(article.hasAttribute('data-x-loc-hidden')).toBe(false)
+    const queued = vi
+      .mocked(chrome.runtime.sendMessage)
+      .mock.calls.filter(([m]) => (m as any)?.type === 'LOOKUP_ENQUEUE')
+    expect(queued).toEqual([])
+  })
+
+  it('goes by the stored record, and by a newer sighting over it', async () => {
+    vi.mocked(getCached).mockImplementation(async (name: string) =>
+      name.toLowerCase() === 'blocked'
+        ? { ...JAPAN, facts: { following: true } }
+        : CANADA,
+    )
+    const article = await drawn(makeTweetArticle('blocked'))
+    expect(article.hasAttribute('data-x-loc-hidden')).toBe(false)
+
+    sendFollowing('blocked', false)
+    await flushAsync()
+    await flushAsync()
+
+    expect(article.getAttribute('data-x-loc-hidden')).toBe('collapse')
+  })
+})
 
 describe('region filtering', () => {
   it('blocks a member country when its region is on the list', async () => {

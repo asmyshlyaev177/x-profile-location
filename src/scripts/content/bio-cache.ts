@@ -36,6 +36,11 @@ export function rememberBio(
   }
 }
 
+/** What this session's latest sighting said; undefined when none said. */
+export function followingSeen(userName: string): boolean | undefined {
+  return bioCache.get(userName.toLowerCase())?.facts.following ?? undefined
+}
+
 export async function getBioInfo(userName: string): Promise<ProfileInfo> {
   const mem = bioCache.get(userName.toLowerCase())
   if (mem) return mem

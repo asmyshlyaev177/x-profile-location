@@ -25,7 +25,7 @@ duplicates it.
 | `content/resize`     | `whenSafeToResize` - collapse a post without X scrolling the window under it.       |
 | `content/snapshot`   | `decorateSnapshot` - the post as it goes into a shared image.                       |
 | `extract-users.ts`   | Recursive GraphQL walker. Finds `__typename: 'User'` nodes to depth 20.             |
-| `extract-replies.ts` | The same walk for Tweet nodes: which post each reply answers, and whose.            |
+| `extract-post-links.ts` | The same walk for Tweet nodes: which post each answers, and whose post it quotes. |
 | `cache/cache.ts`     | IndexedDB wrapper (idb-keyval). 30-day TTL, keys are lowercased usernames.          |
 | `cache/shared-cache` | Client for the optional community cache; batch lookup + contribute, opt-in.         |
 | `cache/cache-api`    | The one route to the cache server: tabs and popup ask, the service worker fetches.  |
@@ -111,6 +111,7 @@ interface AccountFacts {
   identityVerified: boolean | null
   isProtected: boolean | null
   blockedBy: boolean | null // timeline nodes only; null ≠ false
+  following: boolean | null // the reader follows them; timeline nodes only
 }
 ```
 

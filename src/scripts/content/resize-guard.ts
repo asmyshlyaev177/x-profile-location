@@ -15,6 +15,9 @@ function resizeAboveFold(target: Element): boolean {
   const rect = target.getBoundingClientRect()
   // No box: nothing to judge, and an observer would never report one.
   if (rect.width === 0 && rect.height === 0) return false
+  // At the page top nothing sits above to compensate for, and the first post
+  // stays under the header for good: parked there, it never ran.
+  if (window.scrollY <= 0) return false
   return rect.top < FOLD_MARGIN_PX
 }
 

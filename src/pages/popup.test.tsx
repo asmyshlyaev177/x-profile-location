@@ -302,6 +302,24 @@ describe('editing the filters from the popup', () => {
     )
   })
 
+  // A region's row shows only its abbreviation ("NAM"), so that is what a
+  // reader copies into the picker to block it.
+  it('blocks a region by the abbreviation its location row shows', async () => {
+    const { getByPlaceholderText } = mountStored({
+      [POPUP_SECTION_KEY]: 'locations',
+    })
+
+    const input = await waitFor(() =>
+      getByPlaceholderText('Country or region…'),
+    )
+    fireEvent.input(input, { target: { value: 'NAM' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    await waitFor(() =>
+      expect(lastWrite(BLOCKED_COUNTRIES_KEY)).toEqual(['North America']),
+    )
+  })
+
   it('removes a blocked location', async () => {
     const { getByTitle } = mountStored({
       [POPUP_SECTION_KEY]: 'locations',

@@ -8,6 +8,7 @@ import {
   RULE_EXCEPTIONS_KEY,
 } from '../constants'
 import type { LocationData } from '../cache/cache'
+import { followingSeen } from './bio-cache'
 import {
   agreedPlace,
   canonicalLocation,
@@ -303,17 +304,29 @@ export function knownHideVerdict(
   return hideVerdicts.get(userName.toLowerCase())
 }
 
+export function forgetHideVerdict(userName: string): void {
+  hideVerdicts.delete(userName.toLowerCase())
+}
+
 export function forgetHideVerdicts(): void {
   hideVerdicts.clear()
 }
 
-/** The first rule that both fires and is allowed to hide, or null. */
+/** The reader follows them: a sighting this session first, as the record can
+ *  lag it, then the record. */
+function isFollowed(userName: string, data: LocationData | undefined): boolean {
+  return followingSeen(userName) ?? data?.facts?.following ?? false
+}
+
+/** The first rule that both fires and is allowed to hide, or null. Never for an
+ *  account the reader follows: following is choosing to read them. */
 export function hideMatchFor(
   userName: string,
   data: LocationData | undefined,
 ): FilterMatch | null {
-  const match =
-    activeMatches(userName, data).find((m) => ruleHides(m.rule)) ?? null
+  const match = isFollowed(userName, data)
+    ? null
+    : (activeMatches(userName, data).find((m) => ruleHides(m.rule)) ?? null)
   // Only judgements made on a record we have: remembering "not looked up yet"
   // as "no" would keep the account from ever being hidden.
   if (data) rememberHideVerdict(userName, match)

@@ -11,7 +11,7 @@
  *
  * All x.com traffic is recorded/replayed via HAR (see fixtures.ts).
  */
-import type { BrowserContext, Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import {
   addBlockedLocation,
@@ -21,10 +21,9 @@ import {
   mockLocationApis,
   mockSharedCache,
   mostLikedReply,
-  openOptionsPage,
-  optionsSection,
   removeBlockedLocation,
   setCheckboxOption,
+  setHideMode,
   setRegionMember,
   TWEET_ARTICLE,
   waitForReplies,
@@ -469,33 +468,3 @@ test('adding an exception moves nothing but the post it spares', async ({
     `the page moved ${result.moved}px when one account was excepted`,
   ).toBeLessThanOrEqual(JUMP_TOLERANCE_PX)
 })
-
-// ---------------------------------------------------------------------------
-// Options-page helper
-// ---------------------------------------------------------------------------
-
-async function setHideMode(
-  context: BrowserContext,
-  extensionId: string,
-  mode: 'off' | 'collapse' | 'hide',
-): Promise<void> {
-  const optPage = await openOptionsPage(context, extensionId)
-
-  // Anchored on the section rather than on the control's own label, via the one
-  // table of section headings in helpers.ts. This used to read
-  // `label:has-text("Posts caught by any filter")`, which the Phase 2 redesign
-  // broke twice over: the wording became "Filtered posts", and the row is
-  // rendered as a <div> rather than a <label> (a <label> wrapping a <select>
-  // swallows the click that should open the dropdown). Neither shows up until
-  // the suite is run, which is exactly how it sat broken.
-  const section = await optionsSection(optPage, 'mode')
-
-  // Scoped to the section, and to the select offering these modes: the card
-  // also holds the quotes-and-replies select, so a bare one is ambiguous.
-  const select = section.locator('select:has(option[value="collapse"])')
-  await select.selectOption(mode)
-  // The value is bound to the state the onChange writes to storage, so it only
-  // reads back as `mode` once chrome.storage.local.set has been called.
-  await expect(select).toHaveValue(mode)
-  await optPage.close()
-}

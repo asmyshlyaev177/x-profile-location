@@ -81,7 +81,7 @@ import { Autocomplete } from '../components/Autocomplete'
 import {
   CANONICAL_LOCATIONS,
   flagFor,
-  LOCATION_ALIASES,
+  LOCATION_SEARCH_ALIASES,
   type RegionExclusions,
   REGION_MEMBERS,
 } from '../scripts/countries/countries'
@@ -391,7 +391,7 @@ export function Options() {
     [],
   )
   const pickerAliases = useMemo(
-    () => withLocalizedAliases(LOCATION_ALIASES),
+    () => withLocalizedAliases(LOCATION_SEARCH_ALIASES),
     [],
   )
 

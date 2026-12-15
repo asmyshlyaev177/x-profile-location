@@ -47,7 +47,7 @@ import { PlaceSelect } from '../components/PlaceSelect'
 import {
   CANONICAL_LOCATIONS,
   flagFor,
-  LOCATION_ALIASES,
+  LOCATION_SEARCH_ALIASES,
   type RegionExclusions,
   REGION_MEMBERS,
 } from '../scripts/countries/countries'
@@ -280,7 +280,7 @@ export function Popup() {
     [],
   )
   const pickerAliases = useMemo(
-    () => withLocalizedAliases(LOCATION_ALIASES),
+    () => withLocalizedAliases(LOCATION_SEARCH_ALIASES),
     [],
   )
 

@@ -95,14 +95,22 @@ afterEach(() => {
 // Re-injection guard
 // ---------------------------------------------------------------------------
 describe('re-injection guard', () => {
-  it('does not wrap fetch when __X_LOC_INJECTED__ is already set', async () => {
-    ;(window as unknown as Record<string, unknown>).__X_LOC_INJECTED__ = true
-    const fetchBefore = window.fetch
+  // The file's first import of page-script, so it carries the module's cold,
+  // Istanbul-instrumented transform: ~5 s under the full parallel run (2026-12-15).
+  const COLD_IMPORT_TIMEOUT_MS = 20_000
 
-    await import('./page-script')
+  it(
+    'does not wrap fetch when __X_LOC_INJECTED__ is already set',
+    async () => {
+      ;(window as unknown as Record<string, unknown>).__X_LOC_INJECTED__ = true
+      const fetchBefore = window.fetch
 
-    expect(window.fetch).toBe(fetchBefore)
-  })
+      await import('./page-script')
+
+      expect(window.fetch).toBe(fetchBefore)
+    },
+    COLD_IMPORT_TIMEOUT_MS,
+  )
 })
 
 // ---------------------------------------------------------------------------
@@ -446,7 +454,7 @@ describe('fetch - bio extraction', () => {
     expect(fired).toBe(false)
   })
 
-  it('does NOT dispatch x-loc-timeline-data when the response holds no User nodes and no replies', async () => {
+  it('does NOT dispatch x-loc-timeline-data when the response holds no User nodes and no post links', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
@@ -474,7 +482,7 @@ describe('fetch - bio extraction', () => {
 })
 
 // ---------------------------------------------------------------------------
-// Reply links - what a reply answers, for the "replies" linked-post filter
+// Post links - what a post answers and quotes, for the linked-post filter
 // ---------------------------------------------------------------------------
 
 /** A timeline holding one reply, whose author's User node X did not send. */
@@ -507,7 +515,7 @@ function replyResponse(
   }
 }
 
-describe('fetch - reply links', () => {
+describe('fetch - post links', () => {
   it('sends the replies of a timeline along with its users', async () => {
     vi.stubGlobal(
       'fetch',
@@ -521,15 +529,15 @@ describe('fetch - reply links', () => {
     const eventP = nextWindowEvent<CustomEvent>('x-loc-timeline-data')
     await window.fetch('https://x.com/i/api/graphql/TweetDetail', {})
     const ev = await eventP
-    expect(ev.detail.replies).toEqual([
-      { tweetId: '22', parentId: '11', parentAuthor: 'parent' },
+    expect(ev.detail.links).toEqual([
+      { tweetId: '22', answers: { id: '11', author: 'parent' }, quotes: null },
     ])
     expect(ev.detail.users).toEqual([])
   })
 
-  // The Following tab and search were never read for prefetch, and reading
-  // them for replies must not start spending the lookup budget on them.
-  it('reads the Following timeline for replies alone, prefetching none of its accounts', async () => {
+  // The Following tab and search were never read for prefetch, but their User
+  // nodes still say who the reader follows; null tells content.tsx not to queue.
+  it('reads the Following timeline, marking none of its accounts for prefetch', async () => {
     const json = {
       ...replyResponse('22', '11', 'parent'),
       more: homeTimelineResponse('following_author', 'bio'),
@@ -544,8 +552,10 @@ describe('fetch - reply links', () => {
     const eventP = nextWindowEvent<CustomEvent>('x-loc-timeline-data')
     await window.fetch('https://x.com/i/api/graphql/HomeLatestTimeline', {})
     const ev = await eventP
-    expect(ev.detail.replies).toHaveLength(1)
-    expect(ev.detail.users).toEqual([])
+    expect(ev.detail.links).toHaveLength(1)
+    expect(ev.detail.users).toEqual([
+      expect.objectContaining({ userName: 'following_author', priority: null }),
+    ])
   })
 
   it('replays replies captured before the content script was listening', async () => {
@@ -567,7 +577,7 @@ describe('fetch - reply links', () => {
     const replayed = spy.mock.calls
       .map(([e]) => e as CustomEvent)
       .filter((e) => e.type === 'x-loc-timeline-data')
-      .flatMap((e) => e.detail.replies as Array<{ tweetId: string }>)
+      .flatMap((e) => e.detail.links as Array<{ tweetId: string }>)
     expect(replayed.map((r) => r.tweetId)).toEqual(['22'])
     spy.mockRestore()
   })

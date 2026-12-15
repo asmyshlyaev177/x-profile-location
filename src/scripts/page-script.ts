@@ -1,7 +1,7 @@
 import { extractUsers } from './extract-users'
 import type { UserBio } from './extract-users'
-import { extractReplyLinks } from './extract-replies'
-import type { ReplyLink } from './extract-replies'
+import { extractPostLinks } from './extract-post-links'
+import type { PostLink } from './extract-post-links'
 import type { PrefetchPriority } from './prefetch/prefetch-queue'
 import { EVENTS, X_GRAPHQL_PATH } from './constants'
 
@@ -47,7 +47,8 @@ import { EVENTS, X_GRAPHQL_PATH } from './constants'
   })
 
   // Which responses are read, and how urgently their accounts are prefetched.
-  // null reads the reply links alone: prefetch has never covered those timelines.
+  // null prefetches none: prefetch has never covered those timelines, but what
+  // their User nodes say (the reader follows them, a bio) still counts.
   const TIMELINE_INTERCEPT: Array<
     [operation: string, priority: PrefetchPriority | null]
   > = [
@@ -73,15 +74,15 @@ import { EVENTS, X_GRAPHQL_PATH } from './constants'
   // document_start here, document_idle there: without a replay buffer the first
   // timeline response is dispatched to nobody and the first screen stays blank.
   const BUFFER_CAP = 500
-  type PrefetchUser = UserBio & { priority: PrefetchPriority }
+  type PrefetchUser = UserBio & { priority: PrefetchPriority | null }
   const userBuffer = new Map<string, PrefetchUser>()
-  const replyBuffer = new Map<string, ReplyLink>()
+  const linkBuffer = new Map<string, PostLink>()
   let isBuffering = true
 
   /** One entry per account, keeping the first sighting's place in the response. */
   function dedupeByUserName(
     users: UserBio[],
-    priority: PrefetchPriority,
+    priority: PrefetchPriority | null,
   ): PrefetchUser[] {
     const seen = new Set<string>()
     const unique: PrefetchUser[] = []
@@ -100,7 +101,7 @@ import { EVENTS, X_GRAPHQL_PATH } from './constants'
     }
   }
 
-  function bufferForReplay(users: PrefetchUser[], replies: ReplyLink[]) {
+  function bufferForReplay(users: PrefetchUser[], links: PostLink[]) {
     for (const u of users) {
       const key = u.userName.toLowerCase()
       // Once 'high', always 'high': a later thread must not bury a feed account
@@ -111,19 +112,19 @@ import { EVENTS, X_GRAPHQL_PATH } from './constants'
       userBuffer.set(key, wasHigh ? { ...u, priority: 'high' } : u)
       capBuffer(userBuffer)
     }
-    for (const reply of replies) {
-      replyBuffer.set(reply.tweetId, reply)
-      capBuffer(replyBuffer)
+    for (const link of links) {
+      linkBuffer.set(link.tweetId, link)
+      capBuffer(linkBuffer)
     }
   }
 
   function dispatchTimeline(json: unknown, { priority }: Intercept) {
-    const users = priority ? dedupeByUserName(extractUsers(json), priority) : []
-    const replies = extractReplyLinks(json)
-    if (users.length === 0 && replies.length === 0) return
-    if (isBuffering) bufferForReplay(users, replies)
+    const users = dedupeByUserName(extractUsers(json), priority)
+    const links = extractPostLinks(json)
+    if (users.length === 0 && links.length === 0) return
+    if (isBuffering) bufferForReplay(users, links)
     window.dispatchEvent(
-      new CustomEvent(EVENTS.TIMELINE_DATA, { detail: { users, replies } }),
+      new CustomEvent(EVENTS.TIMELINE_DATA, { detail: { users, links } }),
     )
   }
 
@@ -131,17 +132,17 @@ import { EVENTS, X_GRAPHQL_PATH } from './constants'
   // and buffering stops to bound memory.
   window.addEventListener(EVENTS.REQUEST_TIMELINE, () => {
     isBuffering = false
-    if (userBuffer.size === 0 && replyBuffer.size === 0) return
+    if (userBuffer.size === 0 && linkBuffer.size === 0) return
     window.dispatchEvent(
       new CustomEvent(EVENTS.TIMELINE_DATA, {
         detail: {
           users: [...userBuffer.values()],
-          replies: [...replyBuffer.values()],
+          links: [...linkBuffer.values()],
         },
       }),
     )
     userBuffer.clear()
-    replyBuffer.clear()
+    linkBuffer.clear()
   })
 
   // Wrap fetch

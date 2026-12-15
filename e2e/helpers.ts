@@ -112,7 +112,13 @@ export async function officialAccountLocation(
   screenName: string,
 ): Promise<LocationInfo> {
   await page.goto(`https://x.com/${screenName}/about`)
-  await page.waitForTimeout(2_000)
+  // A fixed 2 s wait read an empty page under load (all three callers, 2026-12-15).
+  await page
+    .locator('[data-testid="pivot"] div[dir="ltr"]', {
+      hasText: /^Account based in$/,
+    })
+    .first()
+    .waitFor({ timeout: 20_000 })
 
   // Walk every div[dir="ltr"] inside [data-testid="pivot"] elements.
   // Each row has two consecutive divs: label then value.
@@ -691,6 +697,33 @@ export async function optionsSection(
   return page.locator(`section:has(h2:text-is("${SECTIONS[section].label}"))`)
 }
 
+/** Sets "Filtered posts" on the options page, as a reader would. */
+export async function setHideMode(
+  context: BrowserContext,
+  extensionId: string,
+  mode: 'off' | 'collapse' | 'hide',
+): Promise<void> {
+  const optPage = await openOptionsPage(context, extensionId)
+
+  // Anchored on the section rather than on the control's own label, via the one
+  // table of section headings in helpers.ts. This used to read
+  // `label:has-text("Posts caught by any filter")`, which the Phase 2 redesign
+  // broke twice over: the wording became "Filtered posts", and the row is
+  // rendered as a <div> rather than a <label> (a <label> wrapping a <select>
+  // swallows the click that should open the dropdown). Neither shows up until
+  // the suite is run, which is exactly how it sat broken.
+  const section = await optionsSection(optPage, 'mode')
+
+  // Scoped to the section, and to the select offering these modes: the card
+  // also holds the quotes-and-replies select, so a bare one is ambiguous.
+  const select = section.locator('select:has(option[value="collapse"])')
+  await select.selectOption(mode)
+  // The value is bound to the state the onChange writes to storage, so it only
+  // reads back as `mode` once chrome.storage.local.set has been called.
+  await expect(select).toHaveValue(mode)
+  await optPage.close()
+}
+
 /**
  * Flips one of the options page's checkbox settings. The page is opened and
  * closed again, which backgrounds the x.com tab briefly — locators that have to
@@ -954,67 +987,78 @@ export async function mockSharedCache(
 }
 
 /**
- * Makes every GraphQL answer the page reads say `screenName` blocks the reader.
- * `blocked_by` is the one field a real block changed (a recording made while an
- * account blocked the old recording account sent bio and counts as before), so
- * X draws its stripped card and the extension its chip. Applied as the page
- * reads a response: the recording keeps X's real answer, and replay mocks alike.
+ * Makes every GraphQL answer the page reads say `perspectives` of `screenName`
+ * (`{ blocked_by: true }`, `{ following: true }`): the recording account follows
+ * nobody and nobody blocks it. `blocked_by` is the one field a real block changed
+ * (a recording made while an account blocked the old recording account sent bio
+ * and counts as before). Applied as the page reads a response: the recording
+ * keeps X's real answer, and replay mocks alike.
  */
-export async function mockBlockedBy(
+export async function mockRelationship(
   page: Page,
   screenName: string,
+  perspectives: Record<string, boolean>,
 ): Promise<void> {
-  await page.addInitScript((blocker) => {
-    const proto = XMLHttpRequest.prototype
-    const textOf = Object.getOwnPropertyDescriptor(proto, 'responseText')!.get!
-    const responseOf = Object.getOwnPropertyDescriptor(proto, 'response')!.get!
-    const rewritten = new WeakMap<XMLHttpRequest, string>()
+  await page.addInitScript(
+    ({ account, fields }) => {
+      const proto = XMLHttpRequest.prototype
+      const textOf = Object.getOwnPropertyDescriptor(
+        proto,
+        'responseText',
+      )!.get!
+      const responseOf = Object.getOwnPropertyDescriptor(
+        proto,
+        'response',
+      )!.get!
+      const rewritten = new WeakMap<XMLHttpRequest, string>()
 
-    const markBlocked = (node: unknown): void => {
-      if (!node || typeof node !== 'object') return
-      const user = node as Record<string, any>
-      if (user.core?.screen_name?.toLowerCase() === blocker) {
-        user.relationship_perspectives = {
-          ...user.relationship_perspectives,
-          blocked_by: true,
+      const markRelated = (node: unknown): void => {
+        if (!node || typeof node !== 'object') return
+        const user = node as Record<string, any>
+        if (user.core?.screen_name?.toLowerCase() === account) {
+          user.relationship_perspectives = {
+            ...user.relationship_perspectives,
+            ...fields,
+          }
         }
+        Object.values(user).forEach(markRelated)
       }
-      Object.values(user).forEach(markBlocked)
-    }
-    // The prototype, not window.XMLHttpRequest: page-script.ts swaps the
-    // constructor, but every instance it hands out still reads through here.
-    const blockedText = (xhr: XMLHttpRequest): string => {
-      const text = textOf.call(xhr)
-      if (xhr.readyState !== 4 || !xhr.responseURL.includes('/graphql/'))
-        return text
-      if (!rewritten.has(xhr)) {
-        let json: unknown = null
-        try {
-          json = JSON.parse(text)
-        } catch {}
-        markBlocked(json)
-        rewritten.set(xhr, json === null ? text : JSON.stringify(json))
+      // The prototype, not window.XMLHttpRequest: page-script.ts swaps the
+      // constructor, but every instance it hands out still reads through here.
+      const relatedText = (xhr: XMLHttpRequest): string => {
+        const text = textOf.call(xhr)
+        if (xhr.readyState !== 4 || !xhr.responseURL.includes('/graphql/'))
+          return text
+        if (!rewritten.has(xhr)) {
+          let json: unknown = null
+          try {
+            json = JSON.parse(text)
+          } catch {}
+          markRelated(json)
+          rewritten.set(xhr, json === null ? text : JSON.stringify(json))
+        }
+        return rewritten.get(xhr)!
       }
-      return rewritten.get(xhr)!
-    }
 
-    Object.defineProperty(proto, 'responseText', {
-      configurable: true,
-      get(this: XMLHttpRequest) {
-        return blockedText(this)
-      },
-    })
-    Object.defineProperty(proto, 'response', {
-      configurable: true,
-      get(this: XMLHttpRequest) {
-        if (this.responseType === '' || this.responseType === 'text')
-          return blockedText(this)
-        const body = responseOf.call(this)
-        if (this.responseType === 'json') markBlocked(body)
-        return body
-      },
-    })
-  }, screenName.toLowerCase())
+      Object.defineProperty(proto, 'responseText', {
+        configurable: true,
+        get(this: XMLHttpRequest) {
+          return relatedText(this)
+        },
+      })
+      Object.defineProperty(proto, 'response', {
+        configurable: true,
+        get(this: XMLHttpRequest) {
+          if (this.responseType === '' || this.responseType === 'text')
+            return relatedText(this)
+          const body = responseOf.call(this)
+          if (this.responseType === 'json') markRelated(body)
+          return body
+        },
+      })
+    },
+    { account: screenName.toLowerCase(), fields: perspectives },
+  )
 }
 
 /** What the extension cached for a user, or null when it holds no entry. */

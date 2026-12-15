@@ -486,6 +486,20 @@ describe('blocked locations', () => {
     )
   })
 
+  it('blocks a region by the abbreviation its location row shows', async () => {
+    const { container } = mountStored({}, 'filters')
+    await waitFor(() => expect(section(container, BLOCKED_LABEL)).toBeDefined())
+    const input = section(container, BLOCKED_LABEL).querySelector('input')!
+    fireEvent.input(input, { target: { value: 'NAM' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    await waitFor(() =>
+      expect(setMock).toHaveBeenCalledWith({
+        [BLOCKED_COUNTRIES_KEY]: ['North America'],
+      }),
+    )
+  })
+
   it('folds an alias onto one chip, matching what is actually blocked', async () => {
     const { container } = mountStored(
       { [BLOCKED_COUNTRIES_KEY]: ['Czech Republic', 'Czechia'] },

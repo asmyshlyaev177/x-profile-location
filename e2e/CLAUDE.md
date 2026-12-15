@@ -123,9 +123,10 @@ binary via `executablePath`; absent → bundled Chromium + `state.json`.
 - Pick replies by rank, never by position. X ranks replies per viewer, so a
   positional pick lands elsewhere after a re-record: "reply 2" opened a page with
   no replies for the new recording account (2026-09-30).
-- **A block is mocked, not recorded.** No account blocks the recording account
-  made in September 2026, so `mockBlockedBy()` rewrites `blocked_by` in every
-  GraphQL answer as the page reads it; the recording keeps X's real answer. It is
+- **A block or a follow is mocked, not recorded.** No account blocks the
+  recording account made in September 2026, and it follows nobody, so
+  `mockRelationship()` rewrites `blocked_by` or `following` in every GraphQL
+  answer as the page reads it; the recording keeps X's real answer. It is
   the one field a real block changed (compared on a recording made while
   `@jpotisch` blocked the old account).
 - **A test needs an account's bio? Name the account.** The scrub blanks the bio of

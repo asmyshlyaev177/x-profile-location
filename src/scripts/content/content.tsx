@@ -61,7 +61,7 @@ import type {
 } from '../prefetch/prefetch-queue'
 import type { NextInstruction } from '../prefetch/lookup-broker'
 import type { AccountFacts } from '../profile'
-import type { ReplyLink } from '../extract-replies'
+import type { PostLink } from '../extract-post-links'
 import { buildSourceGlyph, classifySource, platformLabel } from '../source'
 import { noteActiveDay } from '../usage'
 import {
@@ -83,7 +83,7 @@ import {
   TWEET_MARK_ATTR,
 } from '../styles'
 import { accountChips } from './account-chips'
-import { forgetBios, getBioInfo, rememberBio } from './bio-cache'
+import { followingSeen, forgetBios, getBioInfo, rememberBio } from './bio-cache'
 import { isEnabled, setEnabled, __resetEnabled } from './enabled'
 import {
   clearKeywordMarks,
@@ -119,6 +119,7 @@ import {
   exceptedFromAll,
   FILTER_RULE_LABEL,
   type FilterMatch,
+  forgetHideVerdict,
   forgetHideVerdicts,
   getLocationDisplay,
   hideMatchFor,
@@ -149,13 +150,15 @@ import {
 import {
   accountNames,
   accountsJudged,
+  answeredPosts,
   type HideReason,
+  isThreadAmong,
   type HideVia,
   isReplyFiltered,
   type PostAccounts,
   postHideReason,
-  rememberReplyLinks,
-  replyLinkOf,
+  postLinkOf,
+  rememberPostLinks,
   __resetLinkedPosts,
 } from './linked-posts'
 import { decorateSnapshot } from './snapshot-decor'
@@ -395,11 +398,13 @@ function applyFilterChanges(changes: StorageChanges): void {
   onSettingChange(changes, HIDE_BLOCKED_LOCATIONS_KEY, (value) => {
     hideMode = value
     void refreshHiddenTweets()
+    askAboutAnsweredAccounts(postLinksOnScreen())
     syncPoller()
   })
   onSettingChange(changes, LINKED_POSTS_KEY, (value) => {
     linkedPostFilter = value
     void refreshHiddenTweets()
+    askAboutAnsweredAccounts(postLinksOnScreen())
   })
 }
 
@@ -501,6 +506,7 @@ export function __testResetState() {
   lastHoveredTweet = null
   __resetLookup()
   __resetLinkedPosts()
+  openedPostIds.clear()
   forgetBios()
 
   // the bottom-centre slot: its window, its live timers, its ask
@@ -862,15 +868,23 @@ function buildHiddenPlaceholder(
   // For collapser.hide to compare against: rebuilding every refresh churned the
   // whole page, never rebuilding left it naming the wrong rule.
   ph.dataset.match = placeholderKey(reason)
+  ph.dataset.via = reason.via
 
   const onShow = () => {
     reveal(target)
     ph.remove()
+    const id = tweetIdOf(target)
+    if (id) openedPostIds.add(id)
     // Caught for a post the reader still hasn't seen, there is nobody on screen
     // to spare: the author of this one was never filtered.
     if (showExceptionButton && reason.via === 'author') {
       placeRevealedException(target, reason.userName, reason.match)
     }
+    // The post it was taken for, and the replies taken for it, are the rest of
+    // the conversation the reader asked to see.
+    const linked = LINKED_POST_OF[reason.via](target)
+    if (linked) pressShow(linked)
+    repliesTakenFor(target).forEach(pressShow)
   }
 
   ph.append(buildHiddenLabel(reason), buildShowButton(reason.match, onShow))
@@ -894,7 +908,7 @@ function collapser(hiddenAttr: string, revealedAttr: string) {
     if (!target.hasAttribute(hiddenAttr)) return
     whenSafeToResize(target, () => {
       target.removeAttribute(hiddenAttr)
-      target.querySelector(`.${HIDDEN_PLACEHOLDER_CLASS}`)?.remove()
+      ownPlaceholder(target)?.remove()
     })
   }
 
@@ -946,6 +960,43 @@ function ownPlaceholder(target: Element): HTMLElement | null {
   return null
 }
 
+// Posts the reader opened with "Show": what answers them is theirs to read too.
+const openedPostIds = new Set<string>()
+
+/** Opens `target` exactly as its own "Show" would, exception button included. */
+function pressShow(target: Element): void {
+  ownPlaceholder(target)
+    ?.querySelector<HTMLElement>('.x-loc-hidden-show')
+    ?.click()
+}
+
+/** The post on the page that `article` answers, if X drew it. */
+function answeredPostOf(article: Element): Element | null {
+  const id = tweetIdOf(article)
+  const parentId = id ? postLinkOf(id)?.answers?.id : undefined
+  if (!parentId) return null
+  const posts = Array.from(document.querySelectorAll<Element>(SEL_TWEET))
+  return posts.find((candidate) => tweetIdOf(candidate) === parentId) ?? null
+}
+
+/** Replies on the page collapsed only because they answer `answered`. */
+function repliesTakenFor(answered: Element): Element[] {
+  const id = tweetIdOf(answered)
+  if (!id) return []
+  const posts = Array.from(document.querySelectorAll<Element>(SEL_TWEET))
+  return posts.filter((candidate) => {
+    const reply = tweetIdOf(candidate)
+    if (!reply || postLinkOf(reply)?.answers?.id !== id) return false
+    return ownPlaceholder(candidate)?.dataset.via === 'reply'
+  })
+}
+
+const LINKED_POST_OF: Record<HideVia, (target: Element) => Element | null> = {
+  author: () => null,
+  quote: getQuotedTweetEl,
+  reply: answeredPostOf,
+}
+
 /** Silently hidden already, with no placeholder left over from collapse mode. */
 function isHiddenSilently(target: Element, attr: string): boolean {
   return target.getAttribute(attr) === 'hide' && !ownPlaceholder(target)
@@ -961,21 +1012,17 @@ function isCollapsedFor(
   return ownPlaceholder(target)?.dataset.match === placeholderKey(reason)
 }
 
-/** Who a post answers, from X's response - unless it answers the post a status
- *  page is about, which the reader opened on purpose. */
-function repliedToOf(article: Element): string | null {
-  const id = tweetIdOf(article)
-  const link = id ? replyLinkOf(id) : undefined
-  if (!link || link.parentId === statusIdOf(location.pathname)) return null
-  return link.parentAuthor
+function isOpenedPost(postId: string): boolean {
+  return postId === statusIdOf(location.pathname) || openedPostIds.has(postId)
 }
 
 function postAccounts(article: Element): PostAccounts {
   const quote = getQuotedTweetEl(article)
+  const id = tweetIdOf(article)
   return {
     author: extractTweetUserInfo(article).userName,
     quoted: quote ? extractQuotedTweetUserInfo(quote).userName : null,
-    repliedTo: repliedToOf(article),
+    answered: id ? answeredPosts(id, isOpenedPost) : [],
   }
 }
 
@@ -1001,12 +1048,11 @@ function authorReason(userName: string, match: FilterMatch): HideReason {
   return { via: 'author', userName, match }
 }
 
-/** Can still be collapsed: not the post a status page is about, not revealed or
- *  collapsed already. */
+/** Not the post a status page is about, and not opened by the reader. A collapsed
+ *  post stays open: a verdict known later can name a truer reason for it. */
 function isPostOpenToHide(article: Element): boolean {
   if (article.matches(SEL_PRIMARY_TWEET)) return false
-  if (article.hasAttribute(HIDDEN_REVEALED_ATTR)) return false
-  return !article.hasAttribute(HIDDEN_ATTR)
+  return !article.hasAttribute(HIDDEN_REVEALED_ATTR)
 }
 
 /** Collapse a just-inserted post in the microtask it arrived in, so it is never
@@ -1088,12 +1134,38 @@ function hideTweetsForUser(
   })
 }
 
-/** Replies X described after their posts were drawn get judged now. */
-function hideRepliesLinked(tweetIds: Set<string>): void {
+/** Links land after X drew the posts, and a new one can be about any post up a
+ *  reply's thread: replies whose thread it touches are judged again. */
+function hideRepliesLinked(links: PostLink[]): void {
   if (hideMode === 'off' || !isReplyFiltered(linkedPostFilter)) return
+  const fresh = new Set(links.map((link) => link.tweetId))
   document.querySelectorAll<Element>(SEL_TWEET).forEach((article) => {
     const id = tweetIdOf(article)
-    if (id && tweetIds.has(id)) void tryHideArticle(article)
+    if (!id || !postLinkOf(id)?.answers) return
+    if (isThreadAmong(id, fresh)) void tryHideArticle(article)
+  })
+}
+
+/** X sends a reply with the handle it answers and often no User node for that
+ *  account, so nothing else asks where it is. The reader's budget: only in use. */
+function askAboutAnsweredAccounts(links: PostLink[]): void {
+  if (hideMode === 'off' || !isReplyFiltered(linkedPostFilter)) return
+  const answered = links.flatMap(({ answers }) => (answers ? [answers] : []))
+  const names = [...new Set(answered.map(({ author }) => author))]
+  if (names.length === 0) return
+  void applySharedHits(names)
+  if (!prefetchAllowedBySettings()) return
+  void enqueueForLookup(
+    names.map((userName) => ({ userName, priority: 'low' as const })),
+  )
+}
+
+function postLinksOnScreen(): PostLink[] {
+  const articles = Array.from(document.querySelectorAll<Element>(SEL_TWEET))
+  return articles.flatMap((article) => {
+    const id = tweetIdOf(article)
+    const link = id ? postLinkOf(id) : undefined
+    return link ? [link] : []
   })
 }
 
@@ -1180,14 +1252,32 @@ async function refreshHiddenTweets(): Promise<void> {
   // A rule change can make the button appear, change what it offers, or go away.
   void syncPrimaryExceptionButton()
 
-  const articles = Array.from(document.querySelectorAll<Element>(SEL_TWEET))
+  await rejudgePosts(Array.from(document.querySelectorAll<Element>(SEL_TWEET)))
+  void refreshPeopleCells()
+}
+
+async function rejudgePosts(articles: Element[]): Promise<void> {
   const verdicts = await Promise.all(articles.map(judgePost))
   // Bottom-up, so the geometry whenSafeToResize is about to read is untouched by
   // the changes already applied.
   for (let i = verdicts.length - 1; i >= 0; i--) {
     if (verdicts[i].article.isConnected) applyPostVerdict(verdicts[i])
   }
-  void refreshPeopleCells()
+}
+
+/** A sighting changed what the verdict on these accounts was made on: their
+ *  posts, and the posts quoting or answering them, are judged again. */
+function rejudgePostsOf(userNames: string[]): Promise<void> {
+  const names = new Set(userNames.map((name) => name.toLowerCase()))
+  names.forEach(forgetHideVerdict)
+  const articles = Array.from(document.querySelectorAll<Element>(SEL_TWEET))
+  return rejudgePosts(
+    articles.filter((article) =>
+      accountNames(postAccounts(article)).some((name) =>
+        names.has(name.toLowerCase()),
+      ),
+    ),
+  )
 }
 
 // Marking posts a rule points at rather than hides: nothing is taken away, so
@@ -2400,48 +2490,66 @@ function syncPoller(): void {
   else poller.stop()
 }
 
+interface TimelineUser {
+  userName: string
+  displayName: string | null
+  bio: string | null
+  facts?: Partial<AccountFacts>
+  /** null: read from a timeline prefetch does not cover. */
+  priority?: PrefetchPriority | null
+}
+
+function prefetchTimelineUsers(users: TimelineUser[]): void {
+  const covered = users.filter((user) => user.priority !== null)
+  if (covered.length === 0) return
+  void applySharedHits(covered.map((u) => u.userName))
+  if (!prefetchAllowedBySettings()) return
+  // Queued before auth headers arrive; syncPoller() starts the draining.
+  // Timeline order within the batch; the batch itself jumps the queue.
+  void enqueueForLookup(
+    covered.map((u) => ({
+      userName: u.userName,
+      priority: u.priority ?? 'high',
+    })),
+  )
+}
+
+/** Keeps what a sighting says. True when it changed whether the reader follows
+ *  an account already judged: X draws posts from this same response, so one
+ *  may have been judged on the stored record before it said otherwise. */
+function rememberSighting(user: TimelineUser): boolean {
+  const { userName, displayName, bio, facts } = user
+  const wasFollowing = followingSeen(userName)
+  // Synchronously, so highlighting can read them without racing mergeCached.
+  rememberBio(userName, bio, displayName ?? null, facts)
+  const patch: Parameters<typeof mergeCached>[1] = { bio: bio ?? null }
+  if (displayName) patch.displayName = displayName
+  if (facts && Object.keys(facts).length > 0) patch.facts = facts
+  mergeCached(userName, patch)
+  if (shouldHighlight(userName, displayName ?? '', bio)) {
+    markHighlightedArticles(userName)
+  }
+  const isFollowNews =
+    facts?.following !== undefined && facts.following !== wasFollowing
+  return isFollowNews && knownHideVerdict(userName) !== undefined
+}
+
 window.addEventListener(EVENTS.TIMELINE_DATA, (e: Event) => {
   if (!isEnabled()) return
   const detail = (e as CustomEvent).detail
-  const replies = detail?.replies as ReplyLink[] | undefined
-  if (replies?.length) {
-    rememberReplyLinks(replies)
-    hideRepliesLinked(new Set(replies.map((r) => r.tweetId)))
+  const links = detail?.links as PostLink[] | undefined
+  if (links?.length) {
+    rememberPostLinks(links)
+    hideRepliesLinked(links)
+    askAboutAnsweredAccounts(links)
   }
-  const users = detail?.users as
-    | Array<{
-        userName: string
-        displayName: string | null
-        bio: string | null
-        facts?: Partial<AccountFacts>
-        priority?: PrefetchPriority
-      }>
-    | undefined
+  const users = detail?.users as TimelineUser[] | undefined
   if (!users?.length) return
-  void applySharedHits(users.map((u) => u.userName))
-  // Queued before auth headers arrive; syncPoller() starts the draining.
-  // Timeline order within the batch; the batch itself jumps the queue.
-  if (prefetchAllowedBySettings()) {
-    void enqueueForLookup(
-      users.map((u) => ({
-        userName: u.userName,
-        priority: u.priority ?? 'high',
-      })),
-    )
+  prefetchTimelineUsers(users)
+  const followChanged = users.filter(rememberSighting)
+  if (followChanged.length > 0) {
+    void rejudgePostsOf(followChanged.map((user) => user.userName))
   }
-  for (const { userName, displayName, bio, facts } of users) {
-    // Synchronously, so highlighting can read them without racing mergeCached.
-    rememberBio(userName, bio, displayName ?? null, facts)
-
-    const patch: Parameters<typeof mergeCached>[1] = { bio: bio ?? null }
-    if (displayName) patch.displayName = displayName
-    if (facts && Object.keys(facts).length > 0) patch.facts = facts
-    mergeCached(userName, patch)
-    if (shouldHighlight(userName, displayName ?? '', bio)) {
-      markHighlightedArticles(userName)
-    }
-  }
-
   // Bios land here, so this is the first moment the primary tweet's account can
   // be known to match a rule - processPrimaryTweet usually runs before it.
   void syncPrimaryExceptionButton()
